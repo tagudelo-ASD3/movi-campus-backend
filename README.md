@@ -1,2 +1,104 @@
-# movi-campus-backend
-movi-campus-backend
+# MoviCampus - Backend
+
+API REST de **MoviCampus** construida con **Python + FastAPI + MySQL**. Atiende al frontend (React + Vite) en `movi-campus-front`.
+
+## Requisitos
+
+- Python 3.9 o superior
+- MySQL 8
+
+## Puesta en marcha
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements-dev.txt
+cp .env.example .env          # completar los datos de la base de datos
+alembic upgrade head          # aplicar migraciones
+uvicorn app.main:app --reload # http://localhost:8000/docs
+```
+
+## Comandos
+
+```bash
+pytest                 # pruebas
+ruff check app tests   # lint
+alembic revision --autogenerate -m "mensaje"   # nueva migración
+```
+
+## Arquitectura
+
+El proyecto se organiza **por capas**. Cada dominio tiene un archivo en cada capa y la petición recorre siempre el mismo camino:
+
+```
+router  →  service  →  repository  →  model (MySQL)
+   ↑          ↑
+schemas   exceptions
+```
+
+- **routers** reciben la petición HTTP, validan con los schemas y llaman al servicio. No tienen lógica de negocio.
+- **services** contienen las reglas de negocio y lanzan excepciones propias (`NotFoundException`, `ConflictException`...).
+- **repositories** son el único lugar que habla con la base de datos.
+- **models** son las tablas (SQLAlchemy) y **schemas** los contratos de entrada y salida (Pydantic).
+
+## Estructura
+
+```
+movi-campus-backend/
+├── app/
+│   ├── main.py              # create_app: CORS, manejadores de errores y routers
+│   ├── core/
+│   │   ├── config.py        # variables de entorno (pydantic-settings)
+│   │   ├── database.py      # engine, sesión y Base de SQLAlchemy
+│   │   ├── security.py      # hash de contraseñas y JWT
+│   │   └── dependencies.py  # dependencias comunes (usuario autenticado)
+│   ├── exceptions/
+│   │   ├── base.py          # AppException y sus subclases por código HTTP
+│   │   └── handlers.py      # respuesta de error estándar
+│   ├── routers/             # endpoints por dominio, agrupados en api_router
+│   ├── schemas/             # modelos Pydantic de request y response
+│   ├── models/              # tablas SQLAlchemy
+│   ├── services/            # lógica de negocio
+│   ├── repositories/        # acceso a datos (BaseRepository + uno por entidad)
+│   └── utils/               # funciones puras (texto, geolocalización)
+├── alembic/                 # migraciones de base de datos
+├── tests/                   # pruebas con pytest
+├── .env.example
+├── requirements.txt
+└── requirements-dev.txt
+```
+
+## Dominios
+
+| Dominio | Prefijo | HU en Jira |
+|---|---|---|
+| Autenticación | `/api/v1/auth` | SCRUM-31 |
+| Usuarios y perfil | `/api/v1/users` | SCRUM-31 |
+| Notificaciones | `/api/v1/notifications` | SCRUM-31 |
+| Rutas | `/api/v1/routes` | SCRUM-32 |
+| Paradas | `/api/v1/stops` | SCRUM-32 |
+| Buses | `/api/v1/buses` | SCRUM-32 |
+| Planificador de viajes | `/api/v1/trips` | SCRUM-32 |
+| Favoritos | `/api/v1/favorites` | SCRUM-32 |
+| Recientes | `/api/v1/recents` | SCRUM-32 |
+
+## Formato de errores
+
+Todas las respuestas de error tienen la misma forma:
+
+```json
+{
+  "error": {
+    "code": "conflict",
+    "message": "El correo ya está registrado",
+    "details": null
+  }
+}
+```
+
+## Convenciones
+
+- Código (carpetas, archivos, clases y funciones) en inglés. Mensajes para el usuario en español.
+- Un archivo por dominio en cada capa: `routers/favorites.py`, `services/favorite_service.py`, `repositories/favorite_repository.py`.
+- Los routers no acceden a la base de datos. Los servicios no devuelven respuestas HTTP.
+- Commits con Conventional Commits (`feat:`, `fix:`, `docs:`...) y la clave del ticket de Jira.
