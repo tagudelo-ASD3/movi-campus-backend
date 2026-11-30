@@ -49,18 +49,16 @@ movi-campus-backend/
 │   ├── main.py              # create_app: CORS, manejadores de errores y routers
 │   ├── core/
 │   │   ├── config.py        # variables de entorno (pydantic-settings)
-│   │   ├── database.py      # engine, sesión y Base de SQLAlchemy
-│   │   ├── security.py      # hash de contraseñas y JWT
-│   │   └── dependencies.py  # dependencias comunes (usuario autenticado)
+│   │   └── database.py      # engine, sesión y Base de SQLAlchemy
 │   ├── exceptions/
 │   │   ├── base.py          # AppException y sus subclases por código HTTP
 │   │   └── handlers.py      # respuesta de error estándar
-│   ├── routers/             # endpoints por dominio, agrupados en api_router
+│   ├── routers/             # endpoints por dominio, agrupados en api_router (hoy solo /health)
 │   ├── schemas/             # modelos Pydantic de request y response
 │   ├── models/              # tablas SQLAlchemy
 │   ├── services/            # lógica de negocio
-│   ├── repositories/        # acceso a datos (BaseRepository + uno por entidad)
-│   └── utils/               # funciones puras (texto, geolocalización)
+│   ├── repositories/        # acceso a datos, uno por entidad
+│   └── utils/               # funciones puras reutilizables
 ├── alembic/                 # migraciones de base de datos
 ├── tests/                   # pruebas con pytest
 ├── .env.example
@@ -68,7 +66,11 @@ movi-campus-backend/
 └── requirements-dev.txt
 ```
 
+Las carpetas sin código tienen un `.gitkeep`. Cada archivo se crea en la subtarea de Jira que lo necesita, no antes.
+
 ## Dominios
+
+Archivos que se irán creando en cada capa según la HU:
 
 | Dominio | Prefijo | HU en Jira |
 |---|---|---|

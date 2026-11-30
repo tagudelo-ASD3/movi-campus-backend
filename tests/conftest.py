@@ -6,7 +6,6 @@ os.environ.update(
         "DB_USER": "test",
         "DB_PASSWORD": "test",
         "DB_NAME": "movicampus_test",
-        "JWT_SECRET_KEY": "test-secret-key-only-for-pytest-0123456789",
         "CORS_ORIGINS": '["http://localhost:5173"]',
     }
 )
