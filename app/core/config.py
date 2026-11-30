@@ -1,6 +1,7 @@
 from functools import lru_cache
 from typing import List
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -12,17 +13,17 @@ class Settings(BaseSettings):
     ENVIRONMENT: str = "development"
     API_PREFIX: str = "/api/v1"
 
-    DB_HOST: str = "localhost"
+    DB_HOST: str
     DB_PORT: int = 3306
-    DB_USER: str = "movicampus"
-    DB_PASSWORD: str = ""
-    DB_NAME: str = "movicampus"
+    DB_USER: str
+    DB_PASSWORD: str
+    DB_NAME: str
 
-    JWT_SECRET_KEY: str = "change-me"
+    JWT_SECRET_KEY: str = Field(min_length=32)
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
 
-    CORS_ORIGINS: List[str] = ["http://localhost:5173"]
+    CORS_ORIGINS: List[str]
 
     @property
     def database_url(self) -> str:
