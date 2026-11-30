@@ -102,5 +102,18 @@ Todas las respuestas de error tienen la misma forma:
 
 - Código (carpetas, archivos, clases y funciones) en inglés. Mensajes para el usuario en español.
 - Un archivo por dominio en cada capa: `routers/favorites.py`, `services/favorite_service.py`, `repositories/favorite_repository.py`.
+- Toda función, método y clase lleva docstring en español con formato reStructuredText: descripción, `:param:` y `:type:` por cada parámetro, `:return:` y `:rtype:` si devuelve algo, y `:raises:` si lanza excepciones. Ejemplo:
+
+  ```python
+  def get_user(user_id: int) -> User:
+      """Busca un usuario por su id.
+
+      :param user_id: identificador del usuario.
+      :type user_id: int
+      :return: el usuario encontrado.
+      :rtype: User
+      :raises NotFoundException: si el usuario no existe.
+      """
+  ```
 - Los routers no acceden a la base de datos. Los servicios no devuelven respuestas HTTP.
 - Commits con Conventional Commits (`feat:`, `fix:`, `docs:`...) y la clave del ticket de Jira.

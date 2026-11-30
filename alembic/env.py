@@ -16,12 +16,17 @@ target_metadata = Base.metadata
 
 
 def run_migrations_offline() -> None:
+    """Genera el SQL de las migraciones sin conectarse a la base de datos.
+
+    Se ejecuta con ``alembic upgrade head --sql``.
+    """
     context.configure(url=settings.database_url, target_metadata=target_metadata, literal_binds=True)
     with context.begin_transaction():
         context.run_migrations()
 
 
 def run_migrations_online() -> None:
+    """Aplica las migraciones directamente sobre la base de datos configurada en ``.env``."""
     connectable = engine_from_config(config.get_section(config.config_ini_section, {}), prefix="sqlalchemy.", poolclass=pool.NullPool)
     with connectable.connect() as connection:
         context.configure(connection=connection, target_metadata=target_metadata)
