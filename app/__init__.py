@@ -1,0 +1,1 @@
+"""MoviCampus backend application package."""

@@ -1,3 +1,5 @@
+"""Application settings loaded from the .env file or environment variables."""
+
 from functools import lru_cache
 from typing import List
 
@@ -5,10 +7,10 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    """Configuración de la aplicación leída del archivo ``.env`` o del entorno.
+    """Application settings.
 
-    Los campos sin valor por defecto son obligatorios y la aplicación no
-    arranca si falta alguno.
+    Fields without a default value are required; the application does not
+    start if any of them is missing.
     """
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
@@ -28,10 +30,10 @@ class Settings(BaseSettings):
 
     @property
     def database_url(self) -> str:
-        """Construye la URL de conexión a MySQL a partir de las variables ``DB_*``.
+        """Build the MySQL connection URL from the DB_* variables.
 
-        :return: URL en formato SQLAlchemy con el driver PyMySQL y codificación utf8mb4.
-        :rtype: str
+        @return: SQLAlchemy URL using the PyMySQL driver and utf8mb4 charset.
+        @rtype: str
         """
         return (
             f"mysql+pymysql://{self.DB_USER}:{self.DB_PASSWORD}"
@@ -41,11 +43,11 @@ class Settings(BaseSettings):
 
 @lru_cache
 def get_settings() -> Settings:
-    """Devuelve la configuración de la aplicación, cargada una sola vez.
+    """Return the application settings, loaded only once.
 
-    :return: instancia única de la configuración.
-    :rtype: Settings
-    :raises pydantic.ValidationError: si falta una variable obligatoria o tiene un tipo inválido.
+    @return: single settings instance.
+    @rtype: Settings
+    @raise pydantic.ValidationError: if a required variable is missing or has an invalid type.
     """
     return Settings()
 

@@ -1,3 +1,5 @@
+"""Database engine, session factory and declarative base for SQLAlchemy models."""
+
 from typing import Generator
 
 from sqlalchemy import create_engine
@@ -10,16 +12,16 @@ SessionLocal = sessionmaker(bind=engine, autocommit=False, autoflush=False)
 
 
 class Base(DeclarativeBase):
-    """Clase base de la que heredan todos los modelos SQLAlchemy."""
+    """Base class inherited by every SQLAlchemy model."""
 
 
 def get_db() -> Generator[Session, None, None]:
-    """Abre una sesión de base de datos por petición y la cierra al terminar.
+    """Open a database session per request and close it when the request ends.
 
-    Se usa como dependencia de FastAPI con ``Depends(get_db)``.
+    Used as a FastAPI dependency with Depends(get_db).
 
-    :return: generador que entrega una sesión de SQLAlchemy.
-    :rtype: Generator[Session, None, None]
+    @return: generator that yields a SQLAlchemy session.
+    @rtype: Generator[Session, None, None]
     """
     db = SessionLocal()
     try:

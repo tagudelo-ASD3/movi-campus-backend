@@ -1,3 +1,5 @@
+"""Application exceptions exposed for the rest of the layers."""
+
 from app.exceptions.base import (
     AppException,
     BadRequestException,

@@ -1,3 +1,5 @@
+"""Main API router that groups the router of every domain."""
+
 from fastapi import APIRouter
 
 from app.routers import health

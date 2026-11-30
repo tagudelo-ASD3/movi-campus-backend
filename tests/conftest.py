@@ -1,3 +1,5 @@
+"""Shared pytest fixtures and test environment variables."""
+
 import os
 
 os.environ.update(
@@ -18,4 +20,9 @@ from app.main import app  # noqa: E402
 
 @pytest.fixture
 def client() -> TestClient:
+    """Provide an HTTP test client for the application.
+
+    @return: test client bound to the FastAPI app.
+    @rtype: TestClient
+    """
     return TestClient(app)
