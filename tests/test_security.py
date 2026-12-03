@@ -3,8 +3,10 @@
 import bcrypt
 import jwt
 import pytest
+from pydantic import ValidationError
 
-from app.core.config import settings
+from app.core.config import Settings, settings
+from app.core.constants import MAX_PASSWORD_BYTES, MIN_JWT_SECRET_LENGTH
 from app.core.security import PasswordHasher, TokenManager
 
 
@@ -55,6 +57,26 @@ class TestPasswordHasher:
         assert PasswordHasher.verify(faker.password(length=13), hashed) is False
 
 
+    def test_verify_rejects_the_password_plus_extra_text(self, faker):
+        """Check that the stored 72-byte password followed by more text does not match.
+
+        @param faker: Faker instance provided by its pytest plugin.
+        @type faker: Faker
+        """
+        password = faker.pystr(min_chars=MAX_PASSWORD_BYTES, max_chars=MAX_PASSWORD_BYTES)
+        hashed = PasswordHasher.hash(password)
+
+        assert PasswordHasher.verify(password, hashed) is True
+        assert PasswordHasher.verify(password + faker.pystr(min_chars=1, max_chars=10), hashed) is False
+
+    def test_verify_returns_false_for_an_invalid_hash(self, faker):
+        """Check that a stored value that is not a bcrypt hash does not match and does not fail.
+
+        @param faker: Faker instance provided by its pytest plugin.
+        @type faker: Faker
+        """
+        assert PasswordHasher.verify(faker.password(), faker.pystr()) is False
+
 class TestTokenManager:
     """Tests for TokenManager.create_access_token."""
 
@@ -96,3 +118,61 @@ class TestTokenManager:
 
         with pytest.raises(jwt.ExpiredSignatureError):
             jwt.decode(token, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
+
+
+class TestJwtSettings:
+    """Tests for the JWT settings checked when the application starts."""
+
+    @pytest.fixture
+    def env(self, faker) -> dict:
+        """Valid settings values generated with Faker.
+
+        @param faker: Faker instance provided by its pytest plugin.
+        @type faker: Faker
+        @return: keyword arguments accepted by Settings.
+        @rtype: dict
+        """
+        return {
+            "DB_HOST": faker.hostname(),
+            "DB_USER": faker.user_name(),
+            "DB_PASSWORD": faker.password(),
+            "DB_NAME": faker.word(),
+            "CORS_ORIGINS": [faker.url()],
+            "JWT_SECRET_KEY": faker.pystr(min_chars=MIN_JWT_SECRET_LENGTH, max_chars=64),
+        }
+
+    def test_accepts_a_secret_of_the_minimum_length(self, env, faker):
+        """Check the edge case of a secret with exactly MIN_JWT_SECRET_LENGTH characters.
+
+        @param env: valid settings values.
+        @type env: dict
+        @param faker: Faker instance provided by its pytest plugin.
+        @type faker: Faker
+        """
+        secret = faker.pystr(min_chars=MIN_JWT_SECRET_LENGTH, max_chars=MIN_JWT_SECRET_LENGTH)
+
+        assert Settings(**{**env, "JWT_SECRET_KEY": secret}).JWT_SECRET_KEY == secret
+
+    @pytest.mark.parametrize(
+        "field, value",
+        [
+            ("JWT_SECRET_KEY", ""),
+            ("JWT_SECRET_KEY", "x" * (MIN_JWT_SECRET_LENGTH - 1)),
+            ("ACCESS_TOKEN_EXPIRE_MINUTES", 0),
+            ("ACCESS_TOKEN_EXPIRE_MINUTES", -5),
+            ("JWT_ALGORITHM", "none"),
+            ("JWT_ALGORITHM", "RS256"),
+        ],
+    )
+    def test_rejects_unsafe_values(self, env, field, value):
+        """Check that the application does not start with an unsafe JWT setting.
+
+        @param env: valid settings values.
+        @type env: dict
+        @param field: setting that gets the unsafe value.
+        @type field: str
+        @param value: unsafe value.
+        @type value: object
+        """
+        with pytest.raises(ValidationError):
+            Settings(**{**env, field: value})

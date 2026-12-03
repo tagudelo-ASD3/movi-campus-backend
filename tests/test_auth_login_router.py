@@ -11,9 +11,10 @@ from app.main import create_app
 from app.routers.auth import get_auth_service
 from app.schemas.auth import LoginResponse
 from app.schemas.user import UserResponse
+from app.services.auth_service import AuthService
 
 LOGIN_URL = "/api/v1/auth/login"
-INVALID_CREDENTIALS = "Correo o contraseña incorrectos"
+INVALID_CREDENTIALS = AuthService.INVALID_CREDENTIALS_MESSAGE
 
 
 class TestLoginEndpoint:
@@ -136,7 +137,7 @@ class TestLoginEndpoint:
         assert {"field": field, "code": expected.code, "message": expected.text} in response.json()["error"]["details"]
         service.login.assert_not_called()
 
-    def test_password_rules_of_the_registration_do_not_apply(self, api, service, credentials):
+    def test_password_rules_of_the_registration_do_not_apply(self, api, service, credentials, faker):
         """Check that a short password reaches the service, so it gets the generic 401 and no hint.
 
         @param api: HTTP test client.
@@ -145,10 +146,12 @@ class TestLoginEndpoint:
         @type service: MagicMock
         @param credentials: login body.
         @type credentials: dict
+        @param faker: Faker instance provided by its pytest plugin.
+        @type faker: Faker
         """
         service.login.side_effect = UnauthorizedException(INVALID_CREDENTIALS)
 
-        response = api.post(LOGIN_URL, json={**credentials, "password": "123"})
+        response = api.post(LOGIN_URL, json={**credentials, "password": faker.pystr(min_chars=1, max_chars=5)})
 
         assert response.status_code == 401
         service.login.assert_called_once()

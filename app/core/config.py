@@ -1,16 +1,21 @@
 """Application settings loaded from the .env file or environment variables."""
 
 from functools import lru_cache
-from typing import List
+from typing import List, Literal
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from app.core.constants import MIN_JWT_SECRET_LENGTH
 
 
 class Settings(BaseSettings):
     """Application settings.
 
     Fields without a default value are required; the application does not
-    start if any of them is missing.
+    start if any of them is missing. The application does not start either if
+    JWT_SECRET_KEY is shorter than MIN_JWT_SECRET_LENGTH, if JWT_ALGORITHM is
+    not an HMAC algorithm or if ACCESS_TOKEN_EXPIRE_MINUTES is not positive.
     """
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
@@ -28,9 +33,9 @@ class Settings(BaseSettings):
 
     CORS_ORIGINS: List[str]
 
-    JWT_SECRET_KEY: str
-    JWT_ALGORITHM: str = "HS256"
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
+    JWT_SECRET_KEY: str = Field(min_length=MIN_JWT_SECRET_LENGTH)
+    JWT_ALGORITHM: Literal["HS256", "HS384", "HS512"] = "HS256"
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(default=60, gt=0)
 
     @property
     def database_url(self) -> str:

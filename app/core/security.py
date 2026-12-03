@@ -6,6 +6,7 @@ import bcrypt
 import jwt
 
 from app.core.config import settings
+from app.core.constants import MAX_PASSWORD_BYTES
 
 
 class PasswordHasher:
@@ -26,6 +27,11 @@ class PasswordHasher:
     def verify(password: str, password_hash: str) -> bool:
         """Check a plain password against a stored bcrypt hash.
 
+        A password longer than MAX_PASSWORD_BYTES never matches: bcrypt ignores
+        the bytes after the 72nd, so without this rule the stored password plus
+        any extra text would also be accepted. A stored value that is not a
+        valid bcrypt hash does not match either.
+
         @param password: plain password typed by the user.
         @type password: str
         @param password_hash: bcrypt hash saved in the database.
@@ -33,7 +39,13 @@ class PasswordHasher:
         @return: True if the password matches the hash.
         @rtype: bool
         """
-        return bcrypt.checkpw(password.encode("utf-8"), password_hash.encode("utf-8"))
+        password_bytes = password.encode("utf-8")
+        if len(password_bytes) > MAX_PASSWORD_BYTES:
+            return False
+        try:
+            return bcrypt.checkpw(password_bytes, password_hash.encode("utf-8"))
+        except ValueError:
+            return False
 
 
 class TokenManager:

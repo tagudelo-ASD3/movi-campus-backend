@@ -8,6 +8,7 @@ import pytest
 from sqlalchemy.exc import IntegrityError
 
 from app.core.config import settings
+from app.core.constants import MAX_PASSWORD_BYTES
 from app.core.security import PasswordHasher
 from app.exceptions import ConflictException, UnauthorizedException
 from app.models.user import User
@@ -266,3 +267,25 @@ class TestAuthServiceLogin:
             service.login(LoginRequest(email=f"  {email.upper()} ", password=faker.password()))
 
         users.get_by_email.assert_called_once_with(email.lower())
+
+    def test_password_longer_than_the_bcrypt_limit_is_rejected(self, service, users, stored_user, password, faker):
+        """Check the corner case of the right password followed by enough text to pass 72 bytes.
+
+        @param service: service under test.
+        @type service: AuthService
+        @param users: mocked user repository.
+        @type users: MagicMock
+        @param stored_user: user saved in the repository.
+        @type stored_user: User
+        @param password: plain password of the user.
+        @type password: str
+        @param faker: Faker instance provided by its pytest plugin.
+        @type faker: Faker
+        """
+        users.get_by_email.return_value = stored_user
+        too_long = password + faker.pystr(min_chars=MAX_PASSWORD_BYTES, max_chars=MAX_PASSWORD_BYTES)
+
+        with pytest.raises(UnauthorizedException) as error:
+            service.login(LoginRequest(email=stored_user.email, password=too_long))
+
+        assert error.value.message == AuthService.INVALID_CREDENTIALS_MESSAGE

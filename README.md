@@ -13,7 +13,7 @@ API REST de **MoviCampus** construida con **Python + FastAPI + MySQL**. Atiende 
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements-dev.txt
-cp .env.example .env          # completar los datos de la base de datos
+cp .env.example .env          # completar los datos de la base de datos y JWT_SECRET_KEY
 alembic upgrade head          # aplicar migraciones
 uvicorn app.main:app --reload # http://localhost:8000/docs
 ```
@@ -67,6 +67,12 @@ movi-campus-backend/
 ```
 
 Las carpetas sin código tienen un `.gitkeep`. Cada archivo se crea en la subtarea de Jira que lo necesita, no antes.
+
+`JWT_SECRET_KEY` firma los tokens de sesión. Debe tener al menos 32 caracteres y no se comparte ni se sube al repositorio. Para generar una:
+
+```bash
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+```
 
 ## Dominios
 
