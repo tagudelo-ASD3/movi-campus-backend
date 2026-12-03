@@ -1,20 +1,16 @@
 """User schemas: request body for the registration and public user data."""
 
-import re
 from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, field_validator
 from pydantic_core import PydanticCustomError
 
-EMAIL_PATTERN = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
-MIN_PASSWORD_LENGTH = 6
+from app.core.constants import MIN_PASSWORD_LENGTH
+from app.core.patterns import EMAIL_PATTERN
 
 
 class UserCreate(BaseModel):
     """Data sent to create an account.
-
-    EMAIL_PATTERN is the same email rule used by the frontend, and
-    MIN_PASSWORD_LENGTH is the minimum length of the password.
 
     @ivar name: full name of the user.
     @ivar email: email of the user; it is stored in lowercase and without spaces.
@@ -70,7 +66,8 @@ class UserCreate(BaseModel):
         """
         if len(value) < MIN_PASSWORD_LENGTH:
             raise PydanticCustomError(
-                "password_too_short", "La contraseña debe tener al menos 6 caracteres"
+                "password_too_short",
+                f"La contraseña debe tener al menos {MIN_PASSWORD_LENGTH} caracteres",
             )
         return value
 
