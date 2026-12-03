@@ -4,7 +4,12 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, field_validator
 
-from app.core.constants import MIN_PASSWORD_LENGTH
+from app.core.constants import (
+    MAX_EMAIL_LENGTH,
+    MAX_NAME_LENGTH,
+    MAX_PASSWORD_BYTES,
+    MIN_PASSWORD_LENGTH,
+)
 from app.core.messages import ValidationMessage
 from app.core.patterns import EMAIL_PATTERN
 
@@ -24,17 +29,20 @@ class UserCreate(BaseModel):
     @field_validator("name")
     @classmethod
     def validate_name(cls, value: str) -> str:
-        """Remove extra spaces from the name and reject an empty one.
+        """Remove extra spaces from the name and reject an empty or too long one.
 
         @param value: name sent by the user.
         @type value: str
         @return: the name without spaces at the start and the end.
         @rtype: str
-        @raise PydanticCustomError: NAME_REQUIRED if the name is empty.
+        @raise PydanticCustomError: NAME_REQUIRED if the name is empty, or
+            NAME_TOO_LONG if it is longer than MAX_NAME_LENGTH.
         """
         name = value.strip()
         if not name:
             raise ValidationMessage.NAME_REQUIRED.error()
+        if len(name) > MAX_NAME_LENGTH:
+            raise ValidationMessage.NAME_TOO_LONG.error(max_length=MAX_NAME_LENGTH)
         return name
 
     @field_validator("email")
@@ -46,9 +54,12 @@ class UserCreate(BaseModel):
         @type value: str
         @return: the normalized email.
         @rtype: str
-        @raise PydanticCustomError: EMAIL_INVALID if the email does not have a valid format.
+        @raise PydanticCustomError: EMAIL_INVALID if the email does not have a valid format,
+            or EMAIL_TOO_LONG if it is longer than MAX_EMAIL_LENGTH.
         """
         email = value.strip().lower()
+        if len(email) > MAX_EMAIL_LENGTH:
+            raise ValidationMessage.EMAIL_TOO_LONG.error(max_length=MAX_EMAIL_LENGTH)
         if not EMAIL_PATTERN.match(email):
             raise ValidationMessage.EMAIL_INVALID.error()
         return email
@@ -56,16 +67,20 @@ class UserCreate(BaseModel):
     @field_validator("password")
     @classmethod
     def validate_password(cls, value: str) -> str:
-        """Check that the password has the minimum length.
+        """Check that the password is not too short and fits in the bcrypt limit.
 
         @param value: password sent by the user.
         @type value: str
         @return: the same password, unchanged.
         @rtype: str
-        @raise PydanticCustomError: PASSWORD_TOO_SHORT if the password is shorter than MIN_PASSWORD_LENGTH.
+        @raise PydanticCustomError: PASSWORD_TOO_SHORT if the password is shorter than
+            MIN_PASSWORD_LENGTH, or PASSWORD_TOO_LONG if it has more than MAX_PASSWORD_BYTES
+            bytes in UTF-8.
         """
         if len(value) < MIN_PASSWORD_LENGTH:
             raise ValidationMessage.PASSWORD_TOO_SHORT.error(min_length=MIN_PASSWORD_LENGTH)
+        if len(value.encode("utf-8")) > MAX_PASSWORD_BYTES:
+            raise ValidationMessage.PASSWORD_TOO_LONG.error()
         return value
 
 

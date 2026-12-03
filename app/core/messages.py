@@ -64,6 +64,9 @@ class ValidationMessage(Enum):
     NAME_REQUIRED = (2001, "name_required", "El nombre es obligatorio")
     EMAIL_INVALID = (2002, "email_invalid", "El correo no es válido")
     PASSWORD_TOO_SHORT = (2003, "password_too_short", "La contraseña debe tener al menos {min_length} caracteres")
+    NAME_TOO_LONG = (2004, "name_too_long", "El nombre debe tener máximo {max_length} caracteres")
+    EMAIL_TOO_LONG = (2005, "email_too_long", "El correo debe tener máximo {max_length} caracteres")
+    PASSWORD_TOO_LONG = (2006, "password_too_long", "La contraseña es demasiado larga")
 
     def __init__(self, code: int, error_type: str, text: str) -> None:
         """Store the parts of the member value.

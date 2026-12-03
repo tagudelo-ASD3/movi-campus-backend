@@ -6,7 +6,12 @@ from unittest.mock import MagicMock
 import pytest
 from fastapi.testclient import TestClient
 
-from app.core.constants import MIN_PASSWORD_LENGTH
+from app.core.constants import (
+    MAX_EMAIL_LENGTH,
+    MAX_NAME_LENGTH,
+    MAX_PASSWORD_BYTES,
+    MIN_PASSWORD_LENGTH,
+)
 from app.core.messages import ValidationMessage
 from app.exceptions import ConflictException
 from app.main import create_app
@@ -111,6 +116,10 @@ class TestRegisterEndpoint:
             ("password", "x" * (MIN_PASSWORD_LENGTH - 1), ValidationMessage.PASSWORD_TOO_SHORT),
             ("password", "", ValidationMessage.PASSWORD_TOO_SHORT),
             ("name", "   ", ValidationMessage.NAME_REQUIRED),
+            ("name", "A" * (MAX_NAME_LENGTH + 1), ValidationMessage.NAME_TOO_LONG),
+            ("email", "a" * MAX_EMAIL_LENGTH + "@b.co", ValidationMessage.EMAIL_TOO_LONG),
+            ("password", "x" * (MAX_PASSWORD_BYTES + 1), ValidationMessage.PASSWORD_TOO_LONG),
+            ("password", "ñ" * (MAX_PASSWORD_BYTES // 2 + 1), ValidationMessage.PASSWORD_TOO_LONG),
         ],
     )
     def test_returns_422_for_invalid_data(self, api, service, payload, field, value, expected):
@@ -132,7 +141,8 @@ class TestRegisterEndpoint:
         response = api.post(REGISTER_URL, json={**payload, field: value})
 
         assert response.status_code == 422
-        detail = {"field": field, "code": expected.code, "message": expected.format({"min_length": MIN_PASSWORD_LENGTH})}
+        limits = {"min_length": MIN_PASSWORD_LENGTH, "max_length": MAX_NAME_LENGTH if field == "name" else MAX_EMAIL_LENGTH}
+        detail = {"field": field, "code": expected.code, "message": expected.format(limits)}
         assert detail in response.json()["error"]["details"]
         service.register_user.assert_not_called()
 
@@ -163,3 +173,48 @@ class TestRegisterEndpoint:
         assert response.status_code == 422
         fields = {detail["field"] for detail in response.json()["error"]["details"]}
         assert fields == {"name", "email", "password"}
+
+    @pytest.mark.parametrize(
+        "field, length",
+        [("name", MAX_NAME_LENGTH), ("password", MAX_PASSWORD_BYTES)],
+    )
+    def test_accepts_values_with_the_maximum_length(self, api, service, payload, faker, field, length):
+        """Check the upper limit: a name or password with exactly the maximum length is accepted.
+
+        @param api: HTTP test client.
+        @type api: TestClient
+        @param service: mocked AuthService.
+        @type service: MagicMock
+        @param payload: valid registration body.
+        @type payload: dict
+        @param faker: Faker instance provided by its pytest plugin.
+        @type faker: Faker
+        @param field: field sent at its limit.
+        @type field: str
+        @param length: maximum length allowed for the field.
+        @type length: int
+        """
+        value = faker.pystr(min_chars=length, max_chars=length)
+
+        response = api.post(REGISTER_URL, json={**payload, field: value})
+
+        assert response.status_code == 201
+        service.register_user.assert_called_once()
+
+    def test_accepts_email_with_the_maximum_length(self, api, payload, faker):
+        """Check the upper limit: an email with exactly MAX_EMAIL_LENGTH characters is accepted.
+
+        @param api: HTTP test client.
+        @type api: TestClient
+        @param payload: valid registration body.
+        @type payload: dict
+        @param faker: Faker instance provided by its pytest plugin.
+        @type faker: Faker
+        """
+        domain = "@" + faker.domain_name()
+        email = faker.pystr(min_chars=MAX_EMAIL_LENGTH - len(domain), max_chars=MAX_EMAIL_LENGTH - len(domain)).lower() + domain
+
+        response = api.post(REGISTER_URL, json={**payload, "email": email})
+
+        assert response.status_code == 201
+        assert len(response.json()["email"]) == MAX_EMAIL_LENGTH

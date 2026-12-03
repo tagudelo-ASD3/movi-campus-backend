@@ -2,6 +2,7 @@
 
 from sqlalchemy import Column, DateTime, Integer, String, func
 
+from app.core.constants import MAX_EMAIL_LENGTH, MAX_NAME_LENGTH
 from app.core.database import Base
 
 
@@ -18,7 +19,7 @@ class User(Base):
     __tablename__ = "users"
 
     id = Column(Integer, primary_key=True)
-    name = Column(String(120), nullable=False)
-    email = Column(String(255), nullable=False, unique=True)
+    name = Column(String(MAX_NAME_LENGTH), nullable=False)
+    email = Column(String(MAX_EMAIL_LENGTH), nullable=False, unique=True)
     password_hash = Column(String(255), nullable=False)
     created_at = Column(DateTime, nullable=False, server_default=func.now())
