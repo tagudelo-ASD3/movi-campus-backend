@@ -98,6 +98,29 @@ Todas las respuestas de error tienen la misma forma:
 }
 ```
 
+En los errores de validación (422), `details` lista cada campo inválido con un código numérico y el mensaje en español. Los mensajes y sus códigos están en la clase `ValidationMessage` de `app/core/messages.py`:
+
+```json
+{
+  "error": {
+    "code": "validation_error",
+    "message": "Los datos enviados no son válidos",
+    "details": [
+      { "field": "email", "code": 2002, "message": "El correo no es válido" }
+    ]
+  }
+}
+```
+
+| Códigos | Tipo de error |
+|---|---|
+| 1000 a 1099 | Generales del cuerpo de la petición (obligatorio, JSON inválido...) |
+| 1100 a 1199 | Tipo de dato equivocado |
+| 1200 a 1299 | Fechas |
+| 1300 a 1399 | Largo y límites numéricos |
+| 1400 a 1499 | Valores permitidos |
+| 2000 a 2099 | Reglas de la cuenta de usuario |
+
 ## Convenciones
 
 - Código (carpetas, archivos, clases y funciones) en inglés. Mensajes para el usuario en español.

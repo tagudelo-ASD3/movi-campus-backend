@@ -8,7 +8,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic_core.core_schema import ErrorType
 
-from app.core.constants import DEFAULT_VALIDATION_MESSAGE, VALIDATION_MESSAGES
+from app.core.messages import ValidationMessage
 from app.exceptions.base import AppException
 
 PYDANTIC_ERROR_TYPES = set(get_args(ErrorType))
@@ -44,32 +44,26 @@ async def app_exception_handler(request: Request, exc: AppException) -> JSONResp
     return JSONResponse(status_code=exc.status_code, content=_error_body(exc.code, exc.message, exc.details))
 
 
-def _validation_message(error: dict) -> str:
-    """Translate a Pydantic validation error into a message in Spanish.
+def _validation_detail(error: dict) -> dict:
+    """Turn a Pydantic validation error into a detail with code and message in Spanish.
 
-    Errors raised by our own validators (PydanticCustomError) already have
-    their message in Spanish and are returned unchanged. PYDANTIC_ERROR_TYPES
-    holds the built-in Pydantic error types, used to tell them apart.
+    PYDANTIC_ERROR_TYPES holds the built-in Pydantic error types. A built-in
+    type that is not in ValidationMessage gets INVALID_VALUE, and an unknown
+    custom type keeps its own message, so no English text reaches the user.
 
     @param error: one item of RequestValidationError.errors().
     @type error: dict
-    @return: message in Spanish for the user.
-    @rtype: str
+    @return: dictionary with field, code and message.
+    @rtype: dict
     """
-    error_type = error["type"]
-    context = dict(error.get("ctx") or {})
-    if "expected" in context:
-        context["expected"] = str(context["expected"]).replace(" or ", " o ")
-    if error_type == "value_error" and "error" in context:
-        return str(context["error"])
-    if error_type in VALIDATION_MESSAGES:
-        try:
-            return VALIDATION_MESSAGES[error_type].format(**context)
-        except (KeyError, IndexError):
-            return DEFAULT_VALIDATION_MESSAGE
-    if error_type in PYDANTIC_ERROR_TYPES:
-        return DEFAULT_VALIDATION_MESSAGE
-    return error["msg"]
+    message = ValidationMessage.from_error_type(error["type"])
+    if message is not None:
+        text = message.format(error.get("ctx"))
+    elif error["type"] in PYDANTIC_ERROR_TYPES:
+        message, text = ValidationMessage.INVALID_VALUE, ValidationMessage.INVALID_VALUE.text
+    else:
+        message, text = ValidationMessage.INVALID_VALUE, error["msg"]
+    return {"field": _validation_field(error), "code": message.code, "message": text}
 
 
 def _validation_field(error: dict) -> Optional[str]:
@@ -93,10 +87,10 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
     @type request: Request
     @param exc: validation error raised by FastAPI.
     @type exc: RequestValidationError
-    @return: 422 response with the invalid fields and their messages in Spanish listed in details.
+    @return: 422 response with the invalid fields, their codes and their messages in Spanish listed in details.
     @rtype: JSONResponse
     """
-    details = [{"field": _validation_field(err), "message": _validation_message(err)} for err in exc.errors()]
+    details = [_validation_detail(err) for err in exc.errors()]
     return JSONResponse(status_code=422, content=_error_body("validation_error", "Los datos enviados no son válidos", details))
 
 

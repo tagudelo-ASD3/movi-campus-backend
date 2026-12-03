@@ -1,4 +1,4 @@
-"""Tests for the Spanish validation messages of the exception handler."""
+"""Tests for the validation message catalog and the 422 error details."""
 
 from typing import List, Literal
 from unittest.mock import MagicMock
@@ -8,7 +8,8 @@ from fastapi import APIRouter
 from fastapi.testclient import TestClient
 from pydantic import BaseModel, Field
 
-from app.exceptions.handlers import PYDANTIC_ERROR_TYPES, _validation_field, _validation_message
+from app.core.messages import ValidationMessage
+from app.exceptions.handlers import _validation_detail, _validation_field
 from app.main import create_app
 
 
@@ -29,41 +30,87 @@ class Sample(BaseModel):
     mode: Literal["bus", "walk"]
 
 
-class TestValidationMessageTranslation:
-    """Unit tests for _validation_message and _validation_field."""
+class TestValidationMessageCatalog:
+    """Tests for the ValidationMessage enum."""
+
+    def test_codes_are_unique(self):
+        """Check that no two messages share the same numeric code."""
+        codes = [member.code for member in ValidationMessage]
+
+        assert len(codes) == len(set(codes))
+
+    def test_error_types_are_unique(self):
+        """Check that each Pydantic error type is translated by only one message."""
+        types = [member.error_type for member in ValidationMessage]
+
+        assert len(types) == len(set(types))
+
+    def test_from_error_type_finds_the_member(self):
+        """Check the lookup by Pydantic error type, and None for an unknown type."""
+        assert ValidationMessage.from_error_type("missing") is ValidationMessage.REQUIRED
+        assert ValidationMessage.from_error_type("no_existe") is None
 
     @pytest.mark.parametrize(
-        "error, message",
+        "member, context, text",
         [
-            ({"type": "missing", "loc": ("body", "x"), "msg": "Field required"}, "Este campo es obligatorio"),
-            ({"type": "string_too_short", "loc": ("body", "x"), "msg": "", "ctx": {"min_length": 3}}, "Debe tener al menos 3 caracteres"),
-            ({"type": "greater_than", "loc": ("body", "x"), "msg": "", "ctx": {"gt": 0}}, "Debe ser mayor que 0"),
-            ({"type": "value_error", "loc": ("body", "x"), "msg": "Value error, x", "ctx": {"error": ValueError("Mensaje propio")}}, "Mensaje propio"),
-            ({"type": "url_parsing", "loc": ("body", "x"), "msg": "Input should be a valid URL"}, "El valor no es válido"),
-            ({"type": "string_too_short", "loc": ("body", "x"), "msg": ""}, "El valor no es válido"),
+            (ValidationMessage.TEXT_TOO_SHORT, {"min_length": 3}, "Debe tener al menos 3 caracteres"),
+            (ValidationMessage.GREATER_THAN, {"gt": 0}, "Debe ser mayor que 0"),
+            (ValidationMessage.NOT_ALLOWED_VALUE, {"expected": "'bus' or 'walk'"}, "Debe ser uno de estos valores: 'bus' o 'walk'"),
+            (ValidationMessage.CUSTOM_VALUE_ERROR, {"error": ValueError("Mensaje propio")}, "Mensaje propio"),
+            (ValidationMessage.TEXT_TOO_SHORT, None, "El valor no es válido"),
         ],
     )
-    def test_translates_pydantic_errors(self, error, message):
-        """Check the Spanish message of each kind of Pydantic error.
+    def test_format_fills_the_placeholders(self, member, context, text):
+        """Check that the placeholders are filled, or INVALID_VALUE is used if a value is missing.
 
-        @param error: Pydantic error item.
-        @type error: dict
-        @param message: expected message in Spanish.
-        @type message: str
+        @param member: message under test.
+        @type member: ValidationMessage
+        @param context: values of the Pydantic error.
+        @type context: Optional[dict]
+        @param text: expected final message.
+        @type text: str
         """
-        assert _validation_message(error) == message
+        assert member.format(context) == text
 
-    def test_keeps_the_message_of_custom_errors(self, faker):
-        """Check that our own PydanticCustomError messages are returned unchanged.
+    def test_error_builds_a_pydantic_custom_error(self, faker):
+        """Check that error() keeps the type, the text and the context values.
 
         @param faker: Faker instance provided by its pytest plugin.
         @type faker: Faker
         """
-        custom_message = faker.sentence()
-        error = {"type": "email_invalid", "loc": ("body", "email"), "msg": custom_message}
+        length = faker.random_int(min=1, max=50)
 
-        assert "email_invalid" not in PYDANTIC_ERROR_TYPES
-        assert _validation_message(error) == custom_message
+        error = ValidationMessage.PASSWORD_TOO_SHORT.error(min_length=length)
+
+        assert error.type == "password_too_short"
+        assert error.message() == f"La contraseña debe tener al menos {length} caracteres"
+
+
+class TestValidationDetail:
+    """Unit tests for _validation_detail and _validation_field."""
+
+    def test_known_type_gets_its_code_and_text(self):
+        """Check a Pydantic error that is in the catalog."""
+        error = {"type": "missing", "loc": ("body", "email"), "msg": "Field required"}
+
+        assert _validation_detail(error) == {"field": "email", "code": 1001, "message": "Este campo es obligatorio"}
+
+    def test_builtin_type_outside_the_catalog_gets_invalid_value(self):
+        """Check that a built-in Pydantic type without translation never shows English."""
+        error = {"type": "url_parsing", "loc": ("body", "web"), "msg": "Input should be a valid URL"}
+
+        assert _validation_detail(error) == {"field": "web", "code": 1000, "message": "El valor no es válido"}
+
+    def test_unknown_custom_type_keeps_its_message(self, faker):
+        """Check that a custom error outside the catalog keeps its own message.
+
+        @param faker: Faker instance provided by its pytest plugin.
+        @type faker: Faker
+        """
+        text = faker.sentence()
+        error = {"type": "my_rule", "loc": ("body", "x"), "msg": text}
+
+        assert _validation_detail(error) == {"field": "x", "code": 1000, "message": text}
 
     @pytest.mark.parametrize(
         "error, field",
@@ -123,8 +170,8 @@ class TestValidationResponse:
         app.include_router(router)
         return TestClient(app)
 
-    def test_every_message_is_in_spanish(self, api, handler, faker):
-        """Check that wrong types and limits answer 422 with Spanish messages.
+    def test_every_detail_has_code_and_spanish_message(self, api, handler, faker):
+        """Check that wrong types and limits answer 422 with codes and Spanish messages.
 
         @param api: HTTP test client.
         @type api: TestClient
@@ -139,28 +186,28 @@ class TestValidationResponse:
 
         assert response.status_code == 422
         assert response.json()["error"]["details"] == [
-            {"field": "name", "message": "Debe tener al menos 3 caracteres"},
-            {"field": "age", "message": "Debe ser un número entero"},
-            {"field": "active", "message": "Debe ser verdadero o falso"},
-            {"field": "tags", "message": "Debe ser una lista"},
-            {"field": "mode", "message": "Debe ser uno de estos valores: 'bus' o 'walk'"},
+            {"field": "name", "code": 1301, "message": "Debe tener al menos 3 caracteres"},
+            {"field": "age", "code": 1105, "message": "Debe ser un número entero"},
+            {"field": "active", "code": 1110, "message": "Debe ser verdadero o falso"},
+            {"field": "tags", "code": 1102, "message": "Debe ser una lista"},
+            {"field": "mode", "code": 1401, "message": "Debe ser uno de estos valores: 'bus' o 'walk'"},
         ]
         handler.assert_not_called()
 
-    def test_missing_fields_are_in_spanish(self, api):
-        """Check that an empty body lists every field as required in Spanish.
+    def test_missing_fields(self, api):
+        """Check that an empty body lists every field with the REQUIRED code.
 
         @param api: HTTP test client.
         @type api: TestClient
         """
         response = api.post("/sample", json={})
 
-        messages = {detail["message"] for detail in response.json()["error"]["details"]}
+        codes = {detail["code"] for detail in response.json()["error"]["details"]}
         assert response.status_code == 422
-        assert messages == {"Este campo es obligatorio"}
+        assert codes == {ValidationMessage.REQUIRED.code}
 
     def test_malformed_json_has_no_field(self, api):
-        """Check that a broken JSON answers 422 with a Spanish message and no field.
+        """Check that a broken JSON answers 422 with the INVALID_JSON code and no field.
 
         @param api: HTTP test client.
         @type api: TestClient
@@ -169,11 +216,11 @@ class TestValidationResponse:
 
         assert response.status_code == 422
         assert response.json()["error"]["details"] == [
-            {"field": None, "message": "El cuerpo de la petición no es un JSON válido"}
+            {"field": None, "code": 1002, "message": "El cuerpo de la petición no es un JSON válido"}
         ]
 
     def test_body_that_is_not_an_object(self, api, faker):
-        """Check that a JSON list instead of an object answers 422 in Spanish.
+        """Check that a JSON list instead of an object answers 422 with BODY_NOT_OBJECT.
 
         @param api: HTTP test client.
         @type api: TestClient
@@ -184,5 +231,5 @@ class TestValidationResponse:
 
         assert response.status_code == 422
         assert response.json()["error"]["details"] == [
-            {"field": None, "message": "El cuerpo de la petición debe ser un objeto JSON"}
+            {"field": None, "code": 1003, "message": "El cuerpo de la petición debe ser un objeto JSON"}
         ]

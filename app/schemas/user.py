@@ -3,9 +3,9 @@
 from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, field_validator
-from pydantic_core import PydanticCustomError
 
 from app.core.constants import MIN_PASSWORD_LENGTH
+from app.core.messages import ValidationMessage
 from app.core.patterns import EMAIL_PATTERN
 
 
@@ -30,11 +30,11 @@ class UserCreate(BaseModel):
         @type value: str
         @return: the name without spaces at the start and the end.
         @rtype: str
-        @raise PydanticCustomError: if the name is empty.
+        @raise PydanticCustomError: NAME_REQUIRED if the name is empty.
         """
         name = value.strip()
         if not name:
-            raise PydanticCustomError("name_required", "El nombre es obligatorio")
+            raise ValidationMessage.NAME_REQUIRED.error()
         return name
 
     @field_validator("email")
@@ -46,11 +46,11 @@ class UserCreate(BaseModel):
         @type value: str
         @return: the normalized email.
         @rtype: str
-        @raise PydanticCustomError: if the email does not have a valid format.
+        @raise PydanticCustomError: EMAIL_INVALID if the email does not have a valid format.
         """
         email = value.strip().lower()
         if not EMAIL_PATTERN.match(email):
-            raise PydanticCustomError("email_invalid", "El correo no es válido")
+            raise ValidationMessage.EMAIL_INVALID.error()
         return email
 
     @field_validator("password")
@@ -62,13 +62,10 @@ class UserCreate(BaseModel):
         @type value: str
         @return: the same password, unchanged.
         @rtype: str
-        @raise PydanticCustomError: if the password is shorter than MIN_PASSWORD_LENGTH.
+        @raise PydanticCustomError: PASSWORD_TOO_SHORT if the password is shorter than MIN_PASSWORD_LENGTH.
         """
         if len(value) < MIN_PASSWORD_LENGTH:
-            raise PydanticCustomError(
-                "password_too_short",
-                f"La contraseña debe tener al menos {MIN_PASSWORD_LENGTH} caracteres",
-            )
+            raise ValidationMessage.PASSWORD_TOO_SHORT.error(min_length=MIN_PASSWORD_LENGTH)
         return value
 
 

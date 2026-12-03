@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.core.constants import MIN_PASSWORD_LENGTH
+from app.core.messages import ValidationMessage
 from app.exceptions import ConflictException
 from app.main import create_app
 from app.models.user import User
@@ -102,17 +103,17 @@ class TestRegisterEndpoint:
         assert response.json()["error"]["message"] == "El correo ya está registrado"
 
     @pytest.mark.parametrize(
-        "field, value, message",
+        "field, value, expected",
         [
-            ("email", "sin-arroba.co", "El correo no es válido"),
-            ("email", "nombre@dominio", "El correo no es válido"),
-            ("email", "   ", "El correo no es válido"),
-            ("password", "x" * (MIN_PASSWORD_LENGTH - 1), "La contraseña debe tener al menos 6 caracteres"),
-            ("password", "", "La contraseña debe tener al menos 6 caracteres"),
-            ("name", "   ", "El nombre es obligatorio"),
+            ("email", "sin-arroba.co", ValidationMessage.EMAIL_INVALID),
+            ("email", "nombre@dominio", ValidationMessage.EMAIL_INVALID),
+            ("email", "   ", ValidationMessage.EMAIL_INVALID),
+            ("password", "x" * (MIN_PASSWORD_LENGTH - 1), ValidationMessage.PASSWORD_TOO_SHORT),
+            ("password", "", ValidationMessage.PASSWORD_TOO_SHORT),
+            ("name", "   ", ValidationMessage.NAME_REQUIRED),
         ],
     )
-    def test_returns_422_for_invalid_data(self, api, service, payload, field, value, message):
+    def test_returns_422_for_invalid_data(self, api, service, payload, field, value, expected):
         """Check that an invalid field answers 422 in Spanish and the service is not called.
 
         @param api: HTTP test client.
@@ -125,13 +126,14 @@ class TestRegisterEndpoint:
         @type field: str
         @param value: invalid value.
         @type value: str
-        @param message: expected error message for the field.
-        @type message: str
+        @param expected: expected validation message for the field.
+        @type expected: ValidationMessage
         """
         response = api.post(REGISTER_URL, json={**payload, field: value})
 
         assert response.status_code == 422
-        assert {"field": field, "message": message} in response.json()["error"]["details"]
+        detail = {"field": field, "code": expected.code, "message": expected.format({"min_length": MIN_PASSWORD_LENGTH})}
+        assert detail in response.json()["error"]["details"]
         service.register_user.assert_not_called()
 
     def test_accepts_password_with_the_minimum_length(self, api, payload, faker):
