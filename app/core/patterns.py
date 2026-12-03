@@ -3,3 +3,4 @@
 import re
 
 EMAIL_PATTERN = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
+WHITESPACE_PATTERN = re.compile(r"\s")

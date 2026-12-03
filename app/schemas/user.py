@@ -11,7 +11,7 @@ from app.core.constants import (
     MIN_PASSWORD_LENGTH,
 )
 from app.core.messages import ValidationMessage
-from app.core.patterns import EMAIL_PATTERN
+from app.core.patterns import EMAIL_PATTERN, WHITESPACE_PATTERN
 
 
 class UserCreate(BaseModel):
@@ -67,16 +67,18 @@ class UserCreate(BaseModel):
     @field_validator("password")
     @classmethod
     def validate_password(cls, value: str) -> str:
-        """Check that the password is not too short and fits in the bcrypt limit.
+        """Check that the password has no spaces, is not too short and fits in the bcrypt limit.
 
         @param value: password sent by the user.
         @type value: str
         @return: the same password, unchanged.
         @rtype: str
-        @raise PydanticCustomError: PASSWORD_TOO_SHORT if the password is shorter than
-            MIN_PASSWORD_LENGTH, or PASSWORD_TOO_LONG if it has more than MAX_PASSWORD_BYTES
-            bytes in UTF-8.
+        @raise PydanticCustomError: PASSWORD_HAS_SPACES if the password has any space,
+            tab or line break, PASSWORD_TOO_SHORT if it is shorter than MIN_PASSWORD_LENGTH,
+            or PASSWORD_TOO_LONG if it has more than MAX_PASSWORD_BYTES bytes in UTF-8.
         """
+        if WHITESPACE_PATTERN.search(value):
+            raise ValidationMessage.PASSWORD_HAS_SPACES.error()
         if len(value) < MIN_PASSWORD_LENGTH:
             raise ValidationMessage.PASSWORD_TOO_SHORT.error(min_length=MIN_PASSWORD_LENGTH)
         if len(value.encode("utf-8")) > MAX_PASSWORD_BYTES:

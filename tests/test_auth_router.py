@@ -120,6 +120,10 @@ class TestRegisterEndpoint:
             ("email", "a" * MAX_EMAIL_LENGTH + "@b.co", ValidationMessage.EMAIL_TOO_LONG),
             ("password", "x" * (MAX_PASSWORD_BYTES + 1), ValidationMessage.PASSWORD_TOO_LONG),
             ("password", "ñ" * (MAX_PASSWORD_BYTES // 2 + 1), ValidationMessage.PASSWORD_TOO_LONG),
+            ("password", " " * MIN_PASSWORD_LENGTH, ValidationMessage.PASSWORD_HAS_SPACES),
+            ("password", "secreta 123", ValidationMessage.PASSWORD_HAS_SPACES),
+            ("password", " secreta123", ValidationMessage.PASSWORD_HAS_SPACES),
+            ("password", "secreta123\t", ValidationMessage.PASSWORD_HAS_SPACES),
         ],
     )
     def test_returns_422_for_invalid_data(self, api, service, payload, field, value, expected):
