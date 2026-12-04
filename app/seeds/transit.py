@@ -6,6 +6,7 @@ from pathlib import Path
 from sqlalchemy.orm import Session
 
 from app.models import Bus, Route, RouteStop, Stop
+from app.utils.text import normalize_text
 
 DATA_FILE = Path(__file__).parent / "data" / "transit.json"
 
@@ -19,19 +20,32 @@ def seed_transit(session: Session, data: dict) -> None:
     @type session: Session
     @param data: dict with the keys ``stops`` and ``routes`` (see ``data/transit.json``).
     @type data: dict
-    @raise ValueError: if a route references a stop name that is not in ``stops``.
+    @raise ValueError: if a stop, route or bus is missing a required key, if two stops
+        have the same name once accents and case are ignored, or if a route references a
+        stop name that is not in ``stops``.
     """
     stops_by_name = {}
+    seen_names = set()
     for item in data["stops"]:
-        stop = session.query(Stop).filter_by(name=item["name"]).one_or_none()
+        _require_keys(item, ("name", "latitude", "longitude"), "A stop")
+        normalized = normalize_text(item["name"])
+        if normalized in seen_names:
+            raise ValueError(f"Stop '{item['name']}' repeats another stop name (ignoring accents and case)")
+        seen_names.add(normalized)
+
+        stop = session.query(Stop).filter_by(name_normalized=normalized).one_or_none()
         if stop is None:
-            stop = Stop(name=item["name"])
+            stop = Stop()
             session.add(stop)
+        stop.name = item["name"]
         stop.latitude = item["latitude"]
         stop.longitude = item["longitude"]
         stops_by_name[item["name"]] = stop
 
     for item in data["routes"]:
+        _require_keys(
+            item, ("name", "color", "schedule", "stops", "bus"), f"Route '{item.get('name', '?')}'"
+        )
         route = session.query(Route).filter_by(name=item["name"]).one_or_none()
         if route is None:
             route = Route(name=item["name"], color=item["color"], schedule=item["schedule"])
@@ -54,6 +68,22 @@ def seed_transit(session: Session, data: dict) -> None:
     session.flush()
 
 
+def _require_keys(item: dict, keys: tuple, label: str) -> None:
+    """Check that a seed item has every required key.
+
+    @param item: dict read from the seed file.
+    @type item: dict
+    @param keys: keys that must be present.
+    @type keys: tuple
+    @param label: what the item is, used in the error message.
+    @type label: str
+    @raise ValueError: if one or more keys are missing.
+    """
+    missing = [key for key in keys if key not in item]
+    if missing:
+        raise ValueError(f"{label} is missing: {', '.join(missing)}")
+
+
 def _seed_bus(session: Session, route: Route, bus_data: dict) -> None:
     """Create or update the single bus of a route.
 
@@ -61,9 +91,11 @@ def _seed_bus(session: Session, route: Route, bus_data: dict) -> None:
     @type session: Session
     @param route: route that owns the bus.
     @type route: Route
-    @param bus_data: dict with ``code``, ``status`` and ``eta_minutes``.
+    @param bus_data: dict with ``code``, ``status`` and optionally ``eta_minutes``.
     @type bus_data: dict
+    @raise ValueError: if ``code`` or ``status`` is missing.
     """
+    _require_keys(bus_data, ("code", "status"), f"The bus of route '{route.name}'")
     if route.bus is not None and route.bus.code != bus_data["code"]:
         session.delete(route.bus)
         session.flush()

@@ -1,3 +1,4 @@
+"""Route model: a bus line with its schedule, ..."""
 from sqlalchemy import JSON, Column, Integer, String
 from sqlalchemy.orm import relationship
 
@@ -21,7 +22,13 @@ class Route(Base):
         cascade="all, delete-orphan",
         passive_deletes=True,
     )
-    bus = relationship("Bus", back_populates="route", uselist=False)
+    bus = relationship(
+        "Bus",
+        back_populates="route",
+        uselist=False,
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
 
     @property
     def stops(self):
@@ -31,3 +38,4 @@ class Route(Base):
         @rtype: list[Stop]
         """
         return [link.stop for link in self.stop_links]
+        

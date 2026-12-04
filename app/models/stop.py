@@ -1,3 +1,4 @@
+"""Stop model: a physical bus stop with its coordinates."""
 from sqlalchemy import Column, Float, Integer, String
 from sqlalchemy.orm import relationship, validates
 
@@ -11,8 +12,8 @@ class Stop(Base):
     __tablename__ = "stops"
 
     id = Column(Integer, primary_key=True)
-    name = Column(String(120), nullable=False, unique=True)
-    name_normalized = Column(String(120), nullable=False, index=True)
+    name = Column(String(120), nullable=False)
+    name_normalized = Column(String(120), nullable=False, unique=True)
     latitude = Column(Float, nullable=False)
     longitude = Column(Float, nullable=False)
 

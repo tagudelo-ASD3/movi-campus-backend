@@ -1,3 +1,4 @@
+"""RouteStop model: link between a route and a stop, ..."""
 from sqlalchemy import Column, ForeignKey, Integer, UniqueConstraint
 from sqlalchemy.orm import relationship
 
@@ -21,3 +22,4 @@ class RouteStop(Base):
 
     route = relationship("Route", back_populates="stop_links")
     stop = relationship("Stop", back_populates="route_links")
+    

@@ -1,3 +1,4 @@
+"""Bus model: the vehicle assigned to a route, ..."""
 from sqlalchemy import Column, ForeignKey, Integer, String
 from sqlalchemy.orm import relationship
 
@@ -15,4 +16,7 @@ class Bus(Base):
     eta_minutes = Column(Integer, nullable=True)
     route_id = Column(Integer, ForeignKey("routes.id"), nullable=False, unique=True)
 
-    route = relationship("Route", back_populates="bus")
+    route_id = Column(
+        Integer, ForeignKey("routes.id", ondelete="CASCADE"), nullable=False, unique=True
+    )
+    

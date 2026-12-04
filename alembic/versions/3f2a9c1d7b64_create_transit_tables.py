@@ -54,12 +54,12 @@ def upgrade():
             "route_id", sa.Integer(), sa.ForeignKey("routes.id", ondelete="CASCADE"), nullable=False
         ),
         sa.Column(
-            "stop_id", sa.Integer(), sa.ForeignKey("stops.id", ondelete="CASCADE"), nullable=False
+            "route_id", sa.Integer(), sa.ForeignKey("routes.id", ondelete="CASCADE"), nullable=False
         ),
         sa.Column("position", sa.Integer(), nullable=False),
         sa.UniqueConstraint("route_id", "position", name="uq_route_stops_route_position"),
     )
-    op.create_index("ix_route_stops_stop_id", "route_stops", ["stop_id"])
+        op.create_index("ix_stops_name_normalized", "stops", ["name_normalized"], unique=True)
 
 
 def downgrade():
