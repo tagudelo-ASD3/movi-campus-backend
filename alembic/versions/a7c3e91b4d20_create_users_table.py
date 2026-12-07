@@ -1,7 +1,7 @@
 """Create the users table.
 
 Revision ID: a7c3e91b4d20
-Revises:
+Revises: 3f2a9c1d7b64
 Create Date: 2026-12-03
 """
 
@@ -9,7 +9,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "a7c3e91b4d20"
-down_revision = None
+down_revision = "3f2a9c1d7b64"
 branch_labels = None
 depends_on = None
 

@@ -1,0 +1,146 @@
+{
+  "stops": [
+    {
+      "name": "Parada Usaquén Centro",
+      "latitude": 4.694,
+      "longitude": -74.026
+    },
+    {
+      "name": "Parada Cedritos",
+      "latitude": 4.7,
+      "longitude": -74.033
+    },
+    {
+      "name": "Parada Chicó Norte",
+      "latitude": 4.682,
+      "longitude": -74.045
+    },
+    {
+      "name": "Parada Country",
+      "latitude": 4.675,
+      "longitude": -74.048
+    },
+    {
+      "name": "Parada Rosales",
+      "latitude": 4.665,
+      "longitude": -74.052
+    },
+    {
+      "name": "Parada San Patricio",
+      "latitude": 4.672,
+      "longitude": -74.04
+    },
+    {
+      "name": "Parada Mazurén",
+      "latitude": 4.72,
+      "longitude": -74.038
+    },
+    {
+      "name": "Parada Toberín",
+      "latitude": 4.735,
+      "longitude": -74.042
+    },
+    {
+      "name": "Parada Calle 100",
+      "latitude": 4.668,
+      "longitude": -74.055
+    },
+    {
+      "name": "Parada Calle 106",
+      "latitude": 4.678,
+      "longitude": -74.05
+    },
+    {
+      "name": "Parada Calle 116",
+      "latitude": 4.69,
+      "longitude": -74.046
+    },
+    {
+      "name": "Parada Calle 127",
+      "latitude": 4.705,
+      "longitude": -74.041
+    },
+    {
+      "name": "Parada Calle 140",
+      "latitude": 4.725,
+      "longitude": -74.036
+    },
+    {
+      "name": "Parada Calle 147",
+      "latitude": 4.74,
+      "longitude": -74.032
+    },
+    {
+      "name": "Parada Calle 161",
+      "latitude": 4.755,
+      "longitude": -74.028
+    },
+    {
+      "name": "Parada Portal Norte",
+      "latitude": 4.762,
+      "longitude": -74.025
+    },
+    {
+      "name": "Parada Alcalá",
+      "latitude": 4.71,
+      "longitude": -74.06
+    }
+  ],
+  "routes": [
+    {
+      "name": "Ruta Autopista Norte",
+      "color": "#1E4E8C",
+      "schedule": {},
+      "stops": [
+        "Parada Portal Norte",
+        "Parada Calle 161",
+        "Parada Calle 147",
+        "Parada Calle 140",
+        "Parada Calle 127",
+        "Parada Calle 116",
+        "Parada Calle 106",
+        "Parada Calle 100"
+      ],
+      "bus": {
+        "code": "Bus AN-101",
+        "status": "En ruta",
+        "eta_minutes": 2
+      }
+    },
+    {
+      "name": "Ruta Usaquén - Toberín",
+      "color": "#27ae60",
+      "schedule": {},
+      "stops": [
+        "Parada Calle 116",
+        "Parada Usaquén Centro",
+        "Parada Cedritos",
+        "Parada Mazurén",
+        "Parada Toberín"
+      ],
+      "bus": {
+        "code": "Bus UT-201",
+        "status": "En ruta",
+        "eta_minutes": 4
+      }
+    },
+    {
+      "name": "Ruta Chicó - Rosales",
+      "color": "#e67e22",
+      "schedule": {},
+      "stops": [
+        "Parada Rosales",
+        "Parada Calle 100",
+        "Parada Country",
+        "Parada San Patricio",
+        "Parada Chicó Norte",
+        "Parada Alcalá"
+      ],
+      "bus": {
+        "code": "Bus CR-301",
+        "status": "En ruta",
+        "eta_minutes": 3
+      }
+    }
+  ]
+}

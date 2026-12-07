@@ -24,6 +24,7 @@ uvicorn app.main:app --reload # http://localhost:8000/docs
 pytest                 # pruebas
 ruff check app tests   # lint
 alembic revision --autogenerate -m "mensaje"   # nueva migración
+python -m app.seeds.transit   # cargar rutas, paradas y buses iniciales
 ```
 
 ## Arquitectura
@@ -56,6 +57,7 @@ movi-campus-backend/
 │   ├── routers/             # endpoints por dominio, agrupados en api_router (hoy solo /health)
 │   ├── schemas/             # modelos Pydantic de request y response
 │   ├── models/              # tablas SQLAlchemy
+│   ├── seeds/               # datos iniciales (data/transit.json) y su cargador
 │   ├── services/            # lógica de negocio
 │   ├── repositories/        # acceso a datos, uno por entidad
 │   └── utils/               # funciones puras reutilizables
