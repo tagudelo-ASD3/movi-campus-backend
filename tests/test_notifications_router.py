@@ -7,12 +7,15 @@ from fastapi.testclient import TestClient
 
 from app.core.messages import ValidationMessage
 from app.main import create_app
+from app.models.notification import Notification
 from app.models.user import User
 from app.routers.dependencies import get_auth_service, get_current_session, get_notification_service
 from app.schemas.notification import NotificationPreferences
 from app.services.auth_service import AuthenticatedSession
 from app.services.notification_service import NotificationService
 
+NOTIFICATIONS_URL = "/api/v1/notifications"
+READ_ALL_URL = "/api/v1/notifications/read-all"
 PREFERENCES_URL = "/api/v1/notifications/preferences"
 PREFERENCE_FIELDS = ("bus", "service_changes", "favorites", "stops", "operational")
 
@@ -153,22 +156,94 @@ class TestPreferencesEndpoints:
         service.update_preferences.assert_not_called()
 
 
+class TestInboxEndpoints:
+    """Tests for GET /api/v1/notifications and POST /api/v1/notifications/read-all."""
+
+    def test_lists_the_notifications_of_the_user(self, api, service, user, faker):
+        """Check that GET answers each notification with its public fields in the service order.
+
+        @param api: HTTP test client.
+        @type api: TestClient
+        @param service: mocked NotificationService.
+        @type service: MagicMock
+        @param user: signed in user.
+        @type user: User
+        @param faker: Faker instance provided by its pytest plugin.
+        @type faker: Faker
+        """
+        rows = [
+            Notification(
+                id=faker.random_int(min=1),
+                user_id=user.id,
+                type=kind,
+                title=faker.sentence(),
+                message=faker.text(),
+                read=read,
+                created_at=faker.date_time(),
+            )
+            for kind, read in (("service", False), ("system", True))
+        ]
+        service.list_notifications.return_value = rows
+
+        response = api.get(NOTIFICATIONS_URL)
+
+        body = response.json()
+        assert response.status_code == 200
+        assert [set(item) for item in body] == [{"id", "type", "title", "message", "read", "created_at"}] * 2
+        assert [(item["id"], item["type"], item["read"]) for item in body] == [(row.id, row.type, row.read) for row in rows]
+        service.list_notifications.assert_called_once_with(user.id)
+
+    def test_empty_inbox_returns_an_empty_list(self, api, service):
+        """Check that a user without notifications gets [].
+
+        @param api: HTTP test client.
+        @type api: TestClient
+        @param service: mocked NotificationService.
+        @type service: MagicMock
+        """
+        service.list_notifications.return_value = []
+
+        response = api.get(NOTIFICATIONS_URL)
+
+        assert (response.status_code, response.json()) == (200, [])
+
+    def test_read_all_returns_204(self, api, service, user):
+        """Check that read-all answers 204 without body for the signed in user.
+
+        @param api: HTTP test client.
+        @type api: TestClient
+        @param service: mocked NotificationService.
+        @type service: MagicMock
+        @param user: signed in user.
+        @type user: User
+        """
+        response = api.post(READ_ALL_URL)
+
+        assert (response.status_code, response.content) == (204, b"")
+        service.mark_all_read.assert_called_once_with(user.id)
+
+
 class TestNotificationsWithoutSession:
     """Tests for the notification endpoints when the request has no token."""
 
-    @pytest.mark.parametrize("method", ["get", "put"])
-    def test_returns_401_without_token(self, method):
-        """Check that the preferences are protected and the service is never called.
+    @pytest.mark.parametrize(
+        "method, url",
+        [("get", PREFERENCES_URL), ("put", PREFERENCES_URL), ("get", NOTIFICATIONS_URL), ("post", READ_ALL_URL)],
+    )
+    def test_returns_401_without_token(self, method, url):
+        """Check that every notification endpoint is protected and the service is never called.
 
         @param method: HTTP method of the request.
         @type method: str
+        @param url: endpoint under test.
+        @type url: str
         """
         app = create_app()
         auth_service, notification_service = MagicMock(), MagicMock()
         app.dependency_overrides[get_auth_service] = lambda: auth_service
         app.dependency_overrides[get_notification_service] = lambda: notification_service
 
-        response = TestClient(app).request(method.upper(), PREFERENCES_URL, json={})
+        response = TestClient(app).request(method.upper(), url, json={})
 
         assert response.status_code == 401
         assert response.json()["error"]["message"] == "Debes iniciar sesión"

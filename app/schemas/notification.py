@@ -1,6 +1,10 @@
-"""Notification schemas: the switches of each kind of notification."""
+"""Notification schemas: the switches of each kind of notification and the inbox items."""
+
+from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, StrictBool
+
+from app.models.notification import NotificationType
 
 
 class NotificationPreferences(BaseModel):
@@ -23,3 +27,24 @@ class NotificationPreferences(BaseModel):
     favorites: StrictBool
     stops: StrictBool
     operational: StrictBool
+
+
+class NotificationResponse(BaseModel):
+    """A notification of the inbox.
+
+    @ivar id: notification identifier.
+    @ivar type: kind of notification: bus, service, favorite, stop, operational or system.
+    @ivar title: short title.
+    @ivar message: text of the notification.
+    @ivar read: whether the user already saw it.
+    @ivar created_at: date and time when it was created.
+    """
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    type: NotificationType
+    title: str
+    message: str
+    read: bool
+    created_at: datetime
