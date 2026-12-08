@@ -10,6 +10,8 @@ os.environ.update(
         "DB_NAME": "movicampus_test",
         "CORS_ORIGINS": '["http://localhost:5173"]',
         "JWT_SECRET_KEY": "test-secret-key-only-for-pytest-0123456789",
+        "GOOGLE_CLIENT_ID": "test-google-client-id.apps.googleusercontent.com",
+        "APPLE_CLIENT_ID": "co.edu.movicampus.test",
     }
 )
 

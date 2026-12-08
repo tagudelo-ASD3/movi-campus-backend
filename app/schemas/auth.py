@@ -1,7 +1,10 @@
-"""Authentication schemas: login request and session response."""
+"""Authentication schemas: login requests and session response."""
+
+from typing import Optional
 
 from pydantic import BaseModel, field_validator
 
+from app.core.constants import MAX_NAME_LENGTH
 from app.core.messages import ValidationMessage
 from app.schemas.user import UserResponse
 
@@ -51,8 +54,52 @@ class LoginRequest(BaseModel):
         return value
 
 
+class SocialLoginRequest(BaseModel):
+    """ID token sent to sign in with Google or Apple.
+
+    @ivar id_token: ID token that the provider gave to the frontend.
+    @ivar name: optional full name. Apple sends the name to the frontend only the
+        first time and never inside the token, so the frontend may send it here.
+    """
+
+    id_token: str
+    name: Optional[str] = None
+
+    @field_validator("id_token")
+    @classmethod
+    def require_id_token(cls, value: str) -> str:
+        """Remove spaces at the start and the end of the token and reject an empty one.
+
+        @param value: token sent by the frontend.
+        @type value: str
+        @return: the token without spaces at the start and the end.
+        @rtype: str
+        @raise PydanticCustomError: ID_TOKEN_REQUIRED if the token is empty.
+        """
+        token = value.strip()
+        if not token:
+            raise ValidationMessage.ID_TOKEN_REQUIRED.error()
+        return token
+
+    @field_validator("name")
+    @classmethod
+    def validate_name(cls, value: Optional[str]) -> Optional[str]:
+        """Remove extra spaces from the name and reject a too long one.
+
+        @param value: name sent by the frontend.
+        @type value: Optional[str]
+        @return: the name without spaces at the start and the end, or None if it is empty.
+        @rtype: Optional[str]
+        @raise PydanticCustomError: NAME_TOO_LONG if it is longer than MAX_NAME_LENGTH.
+        """
+        name = (value or "").strip()
+        if len(name) > MAX_NAME_LENGTH:
+            raise ValidationMessage.NAME_TOO_LONG.error(max_length=MAX_NAME_LENGTH)
+        return name or None
+
+
 class LoginResponse(BaseModel):
-    """Session returned after a successful login.
+    """Session returned after a successful login with any method.
 
     @ivar access_token: signed JWT that the frontend sends in the Authorization header.
     @ivar token_type: always "bearer".
