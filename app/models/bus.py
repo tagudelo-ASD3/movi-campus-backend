@@ -16,3 +16,4 @@ class Bus(Base):
     eta_minutes = Column(Integer, nullable=True)
     route_id = Column(Integer, ForeignKey("routes.id", ondelete="CASCADE"), nullable=False, unique=True)
     route = relationship("Route", back_populates="bus")
+    

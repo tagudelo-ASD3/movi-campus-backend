@@ -23,9 +23,8 @@ def upgrade():
         sa.Column("name_normalized", sa.String(120), nullable=False),
         sa.Column("latitude", sa.Float(), nullable=False),
         sa.Column("longitude", sa.Float(), nullable=False),
-        sa.UniqueConstraint("name"),
     )
-    op.create_index("ix_stops_name_normalized", "stops", ["name_normalized"])
+    op.create_index("ix_stops_name_normalized", "stops", ["name_normalized"], unique=True)
 
     op.create_table(
         "routes",
@@ -65,10 +64,12 @@ def upgrade():
 
 
 def downgrade():
-    """Drop the transit tables in reverse dependency order."""
-    op.drop_index("ix_route_stops_stop_id", table_name="route_stops")
+    """Drop the transit tables in reverse dependency order.
+
+    The indexes are not dropped one by one: dropping a table removes its indexes, and
+    MySQL does not allow dropping an index that a foreign key needs.
+    """
     op.drop_table("route_stops")
     op.drop_table("buses")
     op.drop_table("routes")
-    op.drop_index("ix_stops_name_normalized", table_name="stops")
     op.drop_table("stops")
