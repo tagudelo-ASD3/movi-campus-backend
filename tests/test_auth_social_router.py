@@ -10,7 +10,7 @@ from app.core.constants import MAX_NAME_LENGTH
 from app.core.messages import ValidationMessage
 from app.exceptions import UnauthorizedException
 from app.main import create_app
-from app.routers.auth import get_auth_service
+from app.routers.dependencies import get_auth_service
 from app.schemas.auth import LoginResponse
 from app.schemas.user import UserResponse
 

@@ -77,3 +77,33 @@ class TestUserRepository:
         db.add.assert_called_once_with(user)
         db.commit.assert_called_once()
         db.refresh.assert_called_once_with(user)
+
+    def test_get_by_id_uses_the_primary_key(self, repository, db, faker):
+        """Check that get_by_id looks the user up by its primary key.
+
+        @param repository: repository under test.
+        @type repository: UserRepository
+        @param db: mocked database session.
+        @type db: MagicMock
+        @param faker: Faker instance provided by its pytest plugin.
+        @type faker: Faker
+        """
+        user = User(id=faker.random_int(min=1))
+        db.get.return_value = user
+
+        assert repository.get_by_id(user.id) is user
+        db.get.assert_called_once_with(User, user.id)
+
+    def test_get_by_id_returns_none_when_not_found(self, repository, db, faker):
+        """Check that get_by_id returns None when there is no user.
+
+        @param repository: repository under test.
+        @type repository: UserRepository
+        @param db: mocked database session.
+        @type db: MagicMock
+        @param faker: Faker instance provided by its pytest plugin.
+        @type faker: Faker
+        """
+        db.get.return_value = None
+
+        assert repository.get_by_id(faker.random_int(min=1)) is None

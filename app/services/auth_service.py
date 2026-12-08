@@ -1,7 +1,10 @@
-"""Authentication service: business rules for creating accounts and signing in."""
+"""Authentication service: business rules for creating accounts, signing in and out."""
 
+from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import Optional
 
+import jwt
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -11,9 +14,24 @@ from app.core.identity_providers import IdentityProvider, ProviderAccount
 from app.core.security import PasswordHasher, TokenManager
 from app.exceptions import ConflictException, UnauthorizedException
 from app.models.user import User
+from app.repositories.revoked_token_repository import RevokedTokenRepository
 from app.repositories.user_repository import UserRepository
 from app.schemas.auth import LoginRequest, LoginResponse, SocialLoginRequest
 from app.schemas.user import UserCreate, UserResponse
+
+
+@dataclass(frozen=True)
+class AuthenticatedSession:
+    """Session of the user that sent a valid access token.
+
+    @ivar user: signed in user.
+    @ivar token_id: value of the "jti" claim of the token.
+    @ivar expires_at: expiration of the token in UTC, without time zone.
+    """
+
+    user: User
+    token_id: str
+    expires_at: datetime
 
 
 class AuthService:
@@ -23,14 +41,19 @@ class AuthService:
     INVALID_CREDENTIALS_MESSAGE is the generic login error: it does not say
     whether the email or the password was wrong. DUMMY_PASSWORD_HASH is checked
     when the email does not exist or the account has no password, so every
-    failure takes the same time.
+    failure takes the same time. LOGIN_REQUIRED_MESSAGE is returned when the
+    request has no token and INVALID_SESSION_MESSAGE when the token is not valid,
+    expired, was closed or its user no longer exists.
 
     @ivar db: database session of the request.
     @ivar users: repository used to read and save users.
+    @ivar revoked_tokens: repository of the tokens closed with the logout.
     """
 
     EMAIL_TAKEN_MESSAGE = "El correo ya está registrado"
     INVALID_CREDENTIALS_MESSAGE = "Correo o contraseña incorrectos"
+    LOGIN_REQUIRED_MESSAGE = "Debes iniciar sesión"
+    INVALID_SESSION_MESSAGE = "La sesión no es válida o ya expiró"
     DUMMY_PASSWORD_HASH = PasswordHasher.hash("movicampus-dummy-password")
 
     def __init__(self, db: Session) -> None:
@@ -41,6 +64,7 @@ class AuthService:
         """
         self.db = db
         self.users = UserRepository(db)
+        self.revoked_tokens = RevokedTokenRepository(db)
 
     def register_user(self, data: UserCreate) -> User:
         """Create an account with a hashed password.
@@ -101,6 +125,41 @@ class AuthService:
         if user is None:
             user = self._create_provider_user(account, data.name)
         return self._open_session(user)
+
+    def authenticate(self, token: str) -> AuthenticatedSession:
+        """Check an access token and find its user.
+
+        @param token: access token sent in the Authorization header.
+        @type token: str
+        @return: the user of the token and the data needed to close the session.
+        @rtype: AuthenticatedSession
+        @raise UnauthorizedException: with INVALID_SESSION_MESSAGE if the token is not
+            valid, expired, was closed with the logout or its user no longer exists.
+        """
+        try:
+            claims = TokenManager.decode_access_token(token)
+            user_id = int(claims["sub"])
+        except (jwt.PyJWTError, ValueError) as exc:
+            raise UnauthorizedException(self.INVALID_SESSION_MESSAGE) from exc
+
+        token_id = str(claims["jti"])
+        if self.revoked_tokens.is_revoked(token_id):
+            raise UnauthorizedException(self.INVALID_SESSION_MESSAGE)
+        user = self.users.get_by_id(user_id)
+        if user is None:
+            raise UnauthorizedException(self.INVALID_SESSION_MESSAGE)
+
+        expires_at = datetime.fromtimestamp(claims["exp"], timezone.utc).replace(tzinfo=None)
+        return AuthenticatedSession(user=user, token_id=token_id, expires_at=expires_at)
+
+    def logout(self, session: AuthenticatedSession) -> None:
+        """Close a session so its token is no longer accepted.
+
+        @param session: session of the token sent in the request.
+        @type session: AuthenticatedSession
+        """
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        self.revoked_tokens.revoke(session.token_id, session.expires_at, now)
 
     def _create_provider_user(self, account: ProviderAccount, name: Optional[str]) -> User:
         """Create an account without password for a Google or Apple user.

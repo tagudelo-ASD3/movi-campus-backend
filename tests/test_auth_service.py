@@ -1,5 +1,6 @@
 """Unit tests for AuthService with the user repository mocked."""
 
+from datetime import datetime, timedelta, timezone
 from unittest.mock import MagicMock, call, patch
 
 import bcrypt
@@ -10,12 +11,12 @@ from sqlalchemy.exc import IntegrityError
 from app.core.config import settings
 from app.core.constants import MAX_NAME_LENGTH, MAX_PASSWORD_BYTES
 from app.core.identity_providers import ProviderAccount
-from app.core.security import PasswordHasher
+from app.core.security import PasswordHasher, TokenManager
 from app.exceptions import ConflictException, UnauthorizedException
 from app.models.user import User
 from app.schemas.auth import LoginRequest, SocialLoginRequest
 from app.schemas.user import UserCreate
-from app.services.auth_service import AuthService
+from app.services.auth_service import AuthenticatedSession, AuthService
 
 
 @pytest.fixture
@@ -42,17 +43,33 @@ def users() -> MagicMock:
 
 
 @pytest.fixture
-def service(db, users) -> AuthService:
-    """AuthService that uses the mocked session and repository.
+def revoked_tokens() -> MagicMock:
+    """Mocked revoked token repository with no closed tokens.
+
+    @return: mock that stands for RevokedTokenRepository.
+    @rtype: MagicMock
+    """
+    repository = MagicMock()
+    repository.is_revoked.return_value = False
+    return repository
+
+
+@pytest.fixture
+def service(db, users, revoked_tokens) -> AuthService:
+    """AuthService that uses the mocked session and repositories.
 
     @param db: mocked database session.
     @type db: MagicMock
     @param users: mocked user repository.
     @type users: MagicMock
+    @param revoked_tokens: mocked revoked token repository.
+    @type revoked_tokens: MagicMock
     @return: service under test.
     @rtype: AuthService
     """
-    with patch("app.services.auth_service.UserRepository", return_value=users):
+    with patch("app.services.auth_service.UserRepository", return_value=users), patch(
+        "app.services.auth_service.RevokedTokenRepository", return_value=revoked_tokens
+    ):
         return AuthService(db)
 
 
@@ -542,3 +559,224 @@ class TestAuthServiceLoginWithProvider:
             service.login_with_provider(provider, data)
 
         db.rollback.assert_called_once()
+
+
+class TestAuthServiceAuthenticate:
+    """Tests for AuthService.authenticate."""
+
+    @pytest.fixture
+    def stored_user(self, faker) -> User:
+        """User returned by the mocked repository.
+
+        @param faker: Faker instance provided by its pytest plugin.
+        @type faker: Faker
+        @return: stored user.
+        @rtype: User
+        """
+        return User(id=faker.random_int(min=1, max=9999), name=faker.name(), email=faker.email())
+
+    @pytest.fixture
+    def token(self, stored_user) -> str:
+        """Valid access token of the stored user.
+
+        @param stored_user: user of the token.
+        @type stored_user: User
+        @return: encoded JWT.
+        @rtype: str
+        """
+        return TokenManager.create_access_token(stored_user.id)
+
+    def test_returns_the_session_of_a_valid_token(self, service, users, revoked_tokens, stored_user, token):
+        """Check that a valid token gives its user, its id and its expiration in UTC.
+
+        @param service: service under test.
+        @type service: AuthService
+        @param users: mocked user repository.
+        @type users: MagicMock
+        @param revoked_tokens: mocked revoked token repository.
+        @type revoked_tokens: MagicMock
+        @param stored_user: user of the token.
+        @type stored_user: User
+        @param token: access token.
+        @type token: str
+        """
+        users.get_by_id.return_value = stored_user
+        claims = jwt.decode(token, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
+
+        session = service.authenticate(token)
+
+        users.get_by_id.assert_called_once_with(stored_user.id)
+        revoked_tokens.is_revoked.assert_called_once_with(claims["jti"])
+        assert session.user is stored_user
+        assert session.token_id == claims["jti"]
+        assert session.expires_at == datetime.fromtimestamp(claims["exp"], timezone.utc).replace(tzinfo=None)
+
+    def test_rejects_a_closed_token(self, service, users, revoked_tokens, stored_user, token):
+        """Check that a token closed with the logout is rejected.
+
+        @param service: service under test.
+        @type service: AuthService
+        @param users: mocked user repository.
+        @type users: MagicMock
+        @param revoked_tokens: mocked revoked token repository.
+        @type revoked_tokens: MagicMock
+        @param stored_user: user of the token.
+        @type stored_user: User
+        @param token: access token.
+        @type token: str
+        """
+        users.get_by_id.return_value = stored_user
+        revoked_tokens.is_revoked.return_value = True
+
+        with pytest.raises(UnauthorizedException) as error:
+            service.authenticate(token)
+
+        assert error.value.message == AuthService.INVALID_SESSION_MESSAGE
+
+    def test_rejects_the_token_of_a_deleted_user(self, service, users, token):
+        """Check that a valid token whose user no longer exists is rejected.
+
+        @param service: service under test.
+        @type service: AuthService
+        @param users: mocked user repository.
+        @type users: MagicMock
+        @param token: access token.
+        @type token: str
+        """
+        users.get_by_id.return_value = None
+
+        with pytest.raises(UnauthorizedException) as error:
+            service.authenticate(token)
+
+        assert error.value.message == AuthService.INVALID_SESSION_MESSAGE
+
+    def test_rejects_an_expired_token(self, service, users, stored_user, monkeypatch):
+        """Check the edge case of a token that already expired.
+
+        @param service: service under test.
+        @type service: AuthService
+        @param users: mocked user repository.
+        @type users: MagicMock
+        @param stored_user: user of the token.
+        @type stored_user: User
+        @param monkeypatch: pytest helper to change the settings during the test.
+        @type monkeypatch: pytest.MonkeyPatch
+        """
+        monkeypatch.setattr(settings, "ACCESS_TOKEN_EXPIRE_MINUTES", -1)
+        token = TokenManager.create_access_token(stored_user.id)
+
+        with pytest.raises(UnauthorizedException):
+            service.authenticate(token)
+
+        users.get_by_id.assert_not_called()
+
+    def test_rejects_a_token_signed_with_another_secret(self, service, users, stored_user, faker):
+        """Check that a forged token is rejected before any query.
+
+        @param service: service under test.
+        @type service: AuthService
+        @param users: mocked user repository.
+        @type users: MagicMock
+        @param stored_user: user of the token.
+        @type stored_user: User
+        @param faker: Faker instance provided by its pytest plugin.
+        @type faker: Faker
+        """
+        now = datetime.now(timezone.utc)
+        claims = {"sub": str(stored_user.id), "jti": faker.uuid4(), "iat": now, "exp": now + timedelta(minutes=5)}
+        forged = jwt.encode(claims, faker.sha256(), algorithm=settings.JWT_ALGORITHM)
+
+        with pytest.raises(UnauthorizedException):
+            service.authenticate(forged)
+
+        users.get_by_id.assert_not_called()
+
+    @pytest.mark.parametrize(
+        "claims",
+        [
+            {"sub": "1"},
+            {"jti": "abc"},
+            {"sub": "not-a-number", "jti": "abc"},
+        ],
+    )
+    def test_rejects_a_token_with_wrong_claims(self, service, users, claims):
+        """Check that a token without jti or sub, like the ones made before the logout, or with a bad sub is rejected.
+
+        @param service: service under test.
+        @type service: AuthService
+        @param users: mocked user repository.
+        @type users: MagicMock
+        @param claims: claims besides iat and exp.
+        @type claims: dict
+        """
+        now = datetime.now(timezone.utc)
+        token = jwt.encode(
+            {**claims, "iat": now, "exp": now + timedelta(minutes=5)},
+            settings.JWT_SECRET_KEY,
+            algorithm=settings.JWT_ALGORITHM,
+        )
+
+        with pytest.raises(UnauthorizedException):
+            service.authenticate(token)
+
+        users.get_by_id.assert_not_called()
+
+    def test_rejects_text_that_is_not_a_token(self, service, faker):
+        """Check that any text that is not a JWT is rejected.
+
+        @param service: service under test.
+        @type service: AuthService
+        @param faker: Faker instance provided by its pytest plugin.
+        @type faker: Faker
+        """
+        with pytest.raises(UnauthorizedException):
+            service.authenticate(faker.pystr())
+
+
+class TestAuthServiceLogout:
+    """Tests for AuthService.logout."""
+
+    def test_revokes_the_token_until_it_expires(self, service, revoked_tokens, faker):
+        """Check that the token id and its expiration are saved with the current time in UTC.
+
+        @param service: service under test.
+        @type service: AuthService
+        @param revoked_tokens: mocked revoked token repository.
+        @type revoked_tokens: MagicMock
+        @param faker: Faker instance provided by its pytest plugin.
+        @type faker: Faker
+        """
+        session = AuthenticatedSession(user=User(id=1), token_id=faker.uuid4(), expires_at=faker.date_time())
+        before = datetime.now(timezone.utc).replace(tzinfo=None)
+
+        service.logout(session)
+
+        token_id, expires_at, now = revoked_tokens.revoke.call_args.args
+        assert (token_id, expires_at) == (session.token_id, session.expires_at)
+        assert before <= now <= datetime.now(timezone.utc).replace(tzinfo=None)
+
+    def test_token_is_rejected_after_the_logout(self, service, users, revoked_tokens, faker):
+        """Check the whole flow: a token works, its session is closed and then it is rejected.
+
+        @param service: service under test.
+        @type service: AuthService
+        @param users: mocked user repository.
+        @type users: MagicMock
+        @param revoked_tokens: mocked revoked token repository.
+        @type revoked_tokens: MagicMock
+        @param faker: Faker instance provided by its pytest plugin.
+        @type faker: Faker
+        """
+        closed = set()
+        revoked_tokens.is_revoked.side_effect = lambda token_id: token_id in closed
+        revoked_tokens.revoke.side_effect = lambda token_id, expires_at, now: closed.add(token_id)
+        user = User(id=faker.random_int(min=1))
+        users.get_by_id.return_value = user
+        token = TokenManager.create_access_token(user.id)
+        other_token = TokenManager.create_access_token(user.id)
+
+        service.logout(service.authenticate(token))
+
+        with pytest.raises(UnauthorizedException):
+            service.authenticate(token)
+        assert service.authenticate(other_token).user is user
