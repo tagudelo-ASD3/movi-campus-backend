@@ -1,4 +1,4 @@
-"""User schemas: request body for the registration and public user data."""
+"""User schemas: request bodies for the registration and the profile, and public user data."""
 
 from datetime import datetime
 
@@ -14,17 +14,15 @@ from app.core.messages import ValidationMessage
 from app.core.patterns import EMAIL_PATTERN, WHITESPACE_PATTERN
 
 
-class UserCreate(BaseModel):
-    """Data sent to create an account.
+class UserProfileFields(BaseModel):
+    """Name and email of an account, with the rules shared by the registration and the profile.
 
     @ivar name: full name of the user.
     @ivar email: email of the user; it is stored in lowercase and without spaces.
-    @ivar password: plain password; it is hashed before it is stored.
     """
 
     name: str
     email: str
-    password: str
 
     @field_validator("name")
     @classmethod
@@ -64,6 +62,16 @@ class UserCreate(BaseModel):
             raise ValidationMessage.EMAIL_INVALID.error()
         return email
 
+
+
+class UserCreate(UserProfileFields):
+    """Data sent to create an account.
+
+    @ivar password: plain password; it is hashed before it is stored.
+    """
+
+    password: str
+
     @field_validator("password")
     @classmethod
     def validate_password(cls, value: str) -> str:
@@ -84,6 +92,10 @@ class UserCreate(BaseModel):
         if len(value.encode("utf-8")) > MAX_PASSWORD_BYTES:
             raise ValidationMessage.PASSWORD_TOO_LONG.error()
         return value
+
+
+class UserUpdate(UserProfileFields):
+    """Data sent to edit the profile; both fields are required and follow the registration rules."""
 
 
 class UserResponse(BaseModel):

@@ -54,3 +54,16 @@ class UserRepository:
         self.db.commit()
         self.db.refresh(user)
         return user
+
+    def update(self, user: User) -> User:
+        """Confirm the changes made to a user of this session.
+
+        @param user: user already loaded in the session, with its new values.
+        @type user: User
+        @return: the same user, reloaded from the database.
+        @rtype: User
+        @raise sqlalchemy.exc.IntegrityError: if the new email already exists in the database.
+        """
+        self.db.commit()
+        self.db.refresh(user)
+        return user

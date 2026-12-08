@@ -1,4 +1,4 @@
-"""Dependencies shared by the routers: authentication service and current session."""
+"""Dependencies shared by the routers: services of the request and current session."""
 
 from typing import Optional
 
@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.exceptions import UnauthorizedException
 from app.services.auth_service import AuthenticatedSession, AuthService
+from app.services.user_service import UserService
 
 bearer_scheme = HTTPBearer(auto_error=False, description="Token de acceso que devuelve el login")
 
@@ -22,6 +23,17 @@ def get_auth_service(db: Session = Depends(get_db)) -> AuthService:
     @rtype: AuthService
     """
     return AuthService(db)
+
+
+def get_user_service(db: Session = Depends(get_db)) -> UserService:
+    """Build the user service for the current request.
+
+    @param db: database session of the request.
+    @type db: Session
+    @return: service bound to the request session.
+    @rtype: UserService
+    """
+    return UserService(db)
 
 
 def get_current_session(
