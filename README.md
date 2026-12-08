@@ -13,7 +13,7 @@ API REST de **MoviCampus** construida con **Python + FastAPI + MySQL**. Atiende 
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements-dev.txt
-cp .env.example .env          # completar los datos de la base de datos
+cp .env.example .env          # completar los datos de la base de datos y JWT_SECRET_KEY
 alembic upgrade head          # aplicar migraciones
 uvicorn app.main:app --reload # http://localhost:8000/docs
 ```
@@ -70,6 +70,12 @@ movi-campus-backend/
 
 Las carpetas sin código tienen un `.gitkeep`. Cada archivo se crea en la subtarea de Jira que lo necesita, no antes.
 
+`JWT_SECRET_KEY` firma los tokens de sesión. Debe tener al menos 32 caracteres y no se comparte ni se sube al repositorio. Para generar una:
+
+```bash
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+```
+
 ## Dominios
 
 Archivos que se irán creando en cada capa según la HU:
@@ -99,6 +105,29 @@ Todas las respuestas de error tienen la misma forma:
   }
 }
 ```
+
+En los errores de validación (422), `details` lista cada campo inválido con un código numérico y el mensaje en español. Los mensajes y sus códigos están en la clase `ValidationMessage` de `app/core/messages.py`:
+
+```json
+{
+  "error": {
+    "code": "validation_error",
+    "message": "Los datos enviados no son válidos",
+    "details": [
+      { "field": "email", "code": 2002, "message": "El correo no es válido" }
+    ]
+  }
+}
+```
+
+| Códigos | Tipo de error |
+|---|---|
+| 1000 a 1099 | Generales del cuerpo de la petición (obligatorio, JSON inválido...) |
+| 1100 a 1199 | Tipo de dato equivocado |
+| 1200 a 1299 | Fechas |
+| 1300 a 1399 | Largo y límites numéricos |
+| 1400 a 1499 | Valores permitidos |
+| 2000 a 2099 | Reglas de la cuenta de usuario |
 
 ## Convenciones
 
