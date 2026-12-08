@@ -75,7 +75,7 @@ class TestLoginEndpoint:
         assert response.status_code == 200
         assert set(body) == {"access_token", "token_type", "expires_in", "user"}
         assert body["token_type"] == "bearer"
-        assert set(body["user"]) == {"id", "name", "email", "created_at"}
+        assert set(body["user"]) == {"id", "name", "email", "photo_url", "created_at"}
 
     def test_sends_normalized_email_to_the_service(self, api, service, credentials):
         """Check that the email reaches the service in lowercase and without spaces.

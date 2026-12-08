@@ -1,13 +1,15 @@
-"""Tests for the profile endpoints with the session and UserService mocked."""
+"""Tests for the profile and photo endpoints with the session and UserService mocked."""
 
 from unittest.mock import MagicMock
 
 import pytest
 from fastapi.testclient import TestClient
 
-from app.core.constants import MAX_NAME_LENGTH
+from app.core.config import settings
+from app.core.constants import MAX_NAME_LENGTH, MAX_PHOTO_BYTES
 from app.core.messages import ValidationMessage
-from app.exceptions import ConflictException
+from app.core.storage import PhotoStorage
+from app.exceptions import BadRequestException, ConflictException
 from app.main import create_app
 from app.models.user import User
 from app.routers.dependencies import get_auth_service, get_current_session, get_user_service
@@ -86,7 +88,7 @@ class TestProfileEndpoints:
 
         body = response.json()
         assert response.status_code == 200
-        assert set(body) == {"id", "name", "email", "created_at"}
+        assert set(body) == {"id", "name", "email", "photo_url", "created_at"}
         assert (body["id"], body["name"], body["email"]) == (user.id, user.name, user.email)
 
     def test_put_updates_with_normalized_data(self, api, service, user, faker):
@@ -187,15 +189,178 @@ class TestProfileEndpoints:
         service.update_profile.assert_not_called()
 
 
+class TestPhotoEndpoints:
+    """Tests for POST and DELETE /api/v1/users/me/photo."""
+
+    PHOTO_URL = "/api/v1/users/me/photo"
+
+    @pytest.fixture
+    def user(self, faker) -> User:
+        """Signed in user.
+
+        @param faker: Faker instance provided by its pytest plugin.
+        @type faker: Faker
+        @return: user of the session.
+        @rtype: User
+        """
+        return User(id=faker.random_int(min=1), name=faker.name(), email=faker.email(), created_at=faker.date_time())
+
+    @pytest.fixture
+    def service(self) -> MagicMock:
+        """Mocked UserService that sets or clears a photo URL.
+
+        @return: mock that stands for UserService.
+        @rtype: MagicMock
+        """
+        mock = MagicMock()
+
+        def update_photo(current: User, data: bytes) -> User:
+            current.photo_url = "/uploads/photos/new.png"
+            return current
+
+        def remove_photo(current: User) -> User:
+            current.photo_url = None
+            return current
+
+        mock.update_photo.side_effect = update_photo
+        mock.remove_photo.side_effect = remove_photo
+        return mock
+
+    @pytest.fixture
+    def api(self, user, service, faker) -> TestClient:
+        """HTTP client of an app with a signed in user and the mocked service.
+
+        @param user: signed in user.
+        @type user: User
+        @param service: mocked UserService.
+        @type service: MagicMock
+        @param faker: Faker instance provided by its pytest plugin.
+        @type faker: Faker
+        @return: test client.
+        @rtype: TestClient
+        """
+        app = create_app()
+        session = AuthenticatedSession(user=user, token_id=faker.uuid4(), expires_at=faker.future_datetime())
+        app.dependency_overrides[get_current_session] = lambda: session
+        app.dependency_overrides[get_user_service] = lambda: service
+        return TestClient(app)
+
+    def test_upload_sends_the_bytes_and_returns_the_url(self, api, service, user, faker):
+        """Check that the uploaded bytes reach the service and the answer has the new URL.
+
+        @param api: HTTP test client.
+        @type api: TestClient
+        @param service: mocked UserService.
+        @type service: MagicMock
+        @param user: signed in user.
+        @type user: User
+        @param faker: Faker instance provided by its pytest plugin.
+        @type faker: Faker
+        """
+        data = faker.binary(length=128)
+
+        response = api.post(self.PHOTO_URL, files={"file": ("foto.png", data, "image/png")})
+
+        assert response.status_code == 200
+        assert response.json()["photo_url"] == "/uploads/photos/new.png"
+        current, sent = service.update_photo.call_args.args
+        assert (current, sent) == (user, data)
+
+    def test_upload_reads_at_most_one_byte_over_the_limit(self, api, service):
+        """Check that a huge file is cut at MAX_PHOTO_BYTES + 1, so the service can reject it.
+
+        @param api: HTTP test client.
+        @type api: TestClient
+        @param service: mocked UserService.
+        @type service: MagicMock
+        """
+        api.post(self.PHOTO_URL, files={"file": ("foto.png", b"\x00" * (MAX_PHOTO_BYTES + 500), "image/png")})
+
+        assert len(service.update_photo.call_args.args[1]) == MAX_PHOTO_BYTES + 1
+
+    def test_upload_returns_400_with_the_service_message(self, api, service, faker):
+        """Check that a rejected file answers 400 with the message.
+
+        @param api: HTTP test client.
+        @type api: TestClient
+        @param service: mocked UserService.
+        @type service: MagicMock
+        @param faker: Faker instance provided by its pytest plugin.
+        @type faker: Faker
+        """
+        service.update_photo.side_effect = BadRequestException(UserService.PHOTO_TYPE_MESSAGE)
+
+        response = api.post(self.PHOTO_URL, files={"file": ("foto.gif", faker.binary(length=16), "image/gif")})
+
+        assert response.status_code == 400
+        assert response.json()["error"]["message"] == UserService.PHOTO_TYPE_MESSAGE
+
+    def test_upload_without_file_returns_422(self, api, service):
+        """Check that a request without the file field answers 422 on that field.
+
+        @param api: HTTP test client.
+        @type api: TestClient
+        @param service: mocked UserService.
+        @type service: MagicMock
+        """
+        response = api.post(self.PHOTO_URL)
+
+        expected = ValidationMessage.REQUIRED
+        assert response.status_code == 422
+        assert response.json()["error"]["details"] == [{"field": "file", "code": expected.code, "message": expected.text}]
+        service.update_photo.assert_not_called()
+
+    def test_delete_returns_the_profile_without_photo(self, api, service, user):
+        """Check that DELETE answers the profile with photo_url null.
+
+        @param api: HTTP test client.
+        @type api: TestClient
+        @param service: mocked UserService.
+        @type service: MagicMock
+        @param user: signed in user.
+        @type user: User
+        """
+        user.photo_url = "/uploads/photos/old.png"
+
+        response = api.delete(self.PHOTO_URL)
+
+        assert response.status_code == 200
+        assert response.json()["photo_url"] is None
+        service.remove_photo.assert_called_once_with(user)
+
+
+class TestUploadedPhotosAreServed:
+    """Tests for the static folder of the uploads."""
+
+    def test_saved_photo_is_served_at_its_url(self, faker):
+        """Check that a file saved by PhotoStorage can be downloaded from its URL.
+
+        @param faker: Faker instance provided by its pytest plugin.
+        @type faker: Faker
+        """
+        data = b"\x89PNG\r\n\x1a\n" + faker.binary(length=32)
+        url = PhotoStorage(settings.UPLOAD_DIR).save(data, "png")
+
+        response = TestClient(create_app()).get(url)
+
+        assert response.status_code == 200
+        assert response.content == data
+
+
 class TestProfileWithoutSession:
     """Tests for the profile endpoints when the request has no token."""
 
-    @pytest.mark.parametrize("method", ["get", "put"])
-    def test_returns_401_without_token(self, method, faker):
+    @pytest.mark.parametrize(
+        "method, url",
+        [("get", PROFILE_URL), ("put", PROFILE_URL), ("post", f"{PROFILE_URL}/photo"), ("delete", f"{PROFILE_URL}/photo")],
+    )
+    def test_returns_401_without_token(self, method, url, faker):
         """Check that both endpoints are protected and the service is never built.
 
         @param method: HTTP method of the request.
         @type method: str
+        @param url: endpoint under test.
+        @type url: str
         @param faker: Faker instance provided by its pytest plugin.
         @type faker: Faker
         """
@@ -206,9 +371,9 @@ class TestProfileWithoutSession:
         app.dependency_overrides[get_user_service] = lambda: user_service
 
         body = {"name": faker.name(), "email": faker.email()}
-        response = TestClient(app).request(method.upper(), PROFILE_URL, json=body)
+        response = TestClient(app).request(method.upper(), url, json=body)
 
         assert response.status_code == 401
         assert response.json()["error"]["message"] == "Debes iniciar sesión"
         auth_service.authenticate.assert_not_called()
-        user_service.update_profile.assert_not_called()
+        assert user_service.method_calls == []

@@ -38,6 +38,8 @@ GOOGLE_CLIENT_ID or APPLE_CLIENT_ID is empty.
     JWT_ALGORITHM: Literal["HS256", "HS384", "HS512"] = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(default=60, gt=0)
 
+    UPLOAD_DIR: str = "uploads"
+
     GOOGLE_CLIENT_ID: str = Field(min_length=1)
     APPLE_CLIENT_ID: str = Field(min_length=1)
 

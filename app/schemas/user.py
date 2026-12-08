@@ -1,6 +1,7 @@
 """User schemas: request bodies for the registration and the profile, and public user data."""
 
 from datetime import datetime
+from typing import Optional
 
 from pydantic import BaseModel, ConfigDict, field_validator
 
@@ -104,6 +105,7 @@ class UserResponse(BaseModel):
     @ivar id: user identifier.
     @ivar name: full name of the user.
     @ivar email: normalized email of the user.
+    @ivar photo_url: public URL path of the profile photo, or None when there is no photo.
     @ivar created_at: date and time when the account was created.
     """
 
@@ -112,4 +114,5 @@ class UserResponse(BaseModel):
     id: int
     name: str
     email: str
+    photo_url: Optional[str] = None
     created_at: datetime
