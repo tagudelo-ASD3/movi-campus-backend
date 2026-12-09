@@ -1,4 +1,4 @@
-"""User model: MoviCampus accounts that sign in with email and password."""
+"""User model: MoviCampus accounts that sign in with email and password, Google or Apple."""
 
 from sqlalchemy import Column, DateTime, Integer, String, func
 
@@ -13,6 +13,7 @@ class User(Base):
     @ivar name: full name shown in the profile.
     @ivar email: email in lowercase and without spaces; it is unique.
     @ivar password_hash: bcrypt hash of the password; the plain password is never stored.
+        It is None for the accounts created with Google or Apple.
     @ivar created_at: date and time when the account was created.
     """
 
@@ -21,5 +22,5 @@ class User(Base):
     id = Column(Integer, primary_key=True)
     name = Column(String(MAX_NAME_LENGTH), nullable=False)
     email = Column(String(MAX_EMAIL_LENGTH), nullable=False, unique=True)
-    password_hash = Column(String(255), nullable=False)
+    password_hash = Column(String(255), nullable=True)
     created_at = Column(DateTime, nullable=False, server_default=func.now())

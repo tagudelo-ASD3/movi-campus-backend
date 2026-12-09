@@ -1,6 +1,6 @@
 """Unit tests for AuthService with the user repository mocked."""
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, call, patch
 
 import bcrypt
 import jwt
@@ -8,11 +8,12 @@ import pytest
 from sqlalchemy.exc import IntegrityError
 
 from app.core.config import settings
-from app.core.constants import MAX_PASSWORD_BYTES
+from app.core.constants import MAX_NAME_LENGTH, MAX_PASSWORD_BYTES
+from app.core.identity_providers import ProviderAccount
 from app.core.security import PasswordHasher
 from app.exceptions import ConflictException, UnauthorizedException
 from app.models.user import User
-from app.schemas.auth import LoginRequest
+from app.schemas.auth import LoginRequest, SocialLoginRequest
 from app.schemas.user import UserCreate
 from app.services.auth_service import AuthService
 
@@ -289,3 +290,255 @@ class TestAuthServiceLogin:
             service.login(LoginRequest(email=stored_user.email, password=too_long))
 
         assert error.value.message == AuthService.INVALID_CREDENTIALS_MESSAGE
+
+    def test_account_without_password_cannot_use_the_password_login(self, service, users, stored_user):
+        """Check that a Google or Apple account is not opened with the dummy password.
+
+        @param service: service under test.
+        @type service: AuthService
+        @param users: mocked user repository.
+        @type users: MagicMock
+        @param stored_user: user saved in the repository.
+        @type stored_user: User
+        """
+        stored_user.password_hash = None
+        users.get_by_email.return_value = stored_user
+
+        with pytest.raises(UnauthorizedException) as error:
+            service.login(LoginRequest(email=stored_user.email, password="movicampus-dummy-password"))
+
+        assert error.value.message == AuthService.INVALID_CREDENTIALS_MESSAGE
+
+
+class TestAuthServiceLoginWithProvider:
+    """Tests for AuthService.login_with_provider with the provider mocked."""
+
+    @pytest.fixture
+    def account(self, faker) -> ProviderAccount:
+        """Account that the mocked provider reads from the token.
+
+        @param faker: Faker instance provided by its pytest plugin.
+        @type faker: Faker
+        @return: verified email and name.
+        @rtype: ProviderAccount
+        """
+        return ProviderAccount(email=faker.email(), name=faker.name())
+
+    @pytest.fixture
+    def provider(self, account) -> MagicMock:
+        """Mocked identity provider that accepts any token.
+
+        @param account: account read from the token.
+        @type account: ProviderAccount
+        @return: mock that stands for IdentityProvider.
+        @rtype: MagicMock
+        """
+        mock = MagicMock()
+        mock.verify.return_value = account
+        return mock
+
+    @pytest.fixture
+    def data(self, faker) -> SocialLoginRequest:
+        """Request with an ID token generated with Faker.
+
+        @param faker: Faker instance provided by its pytest plugin.
+        @type faker: Faker
+        @return: social login request.
+        @rtype: SocialLoginRequest
+        """
+        return SocialLoginRequest(id_token=faker.sha256())
+
+    @pytest.fixture(autouse=True)
+    def created_ids(self, users, faker) -> None:
+        """Give an id and creation date to the users that the mocked repository creates.
+
+        @param users: mocked user repository.
+        @type users: MagicMock
+        @param faker: Faker instance provided by its pytest plugin.
+        @type faker: Faker
+        """
+
+        def create(user: User) -> User:
+            user.id = faker.random_int(min=1, max=9999)
+            user.created_at = faker.date_time()
+            return user
+
+        users.create.side_effect = create
+
+    def test_creates_the_account_the_first_time(self, service, users, provider, account, data):
+        """Check that a new email creates a user without password and opens its session.
+
+        @param service: service under test.
+        @type service: AuthService
+        @param users: mocked user repository.
+        @type users: MagicMock
+        @param provider: mocked identity provider.
+        @type provider: MagicMock
+        @param account: account read from the token.
+        @type account: ProviderAccount
+        @param data: social login request.
+        @type data: SocialLoginRequest
+        """
+        session = service.login_with_provider(provider, data)
+
+        provider.verify.assert_called_once_with(data.id_token)
+        created = users.create.call_args.args[0]
+        assert (created.name, created.email, created.password_hash) == (account.name, account.email, None)
+        claims = jwt.decode(session.access_token, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
+        assert claims["sub"] == str(created.id)
+        assert session.user.email == account.email
+
+    def test_uses_the_existing_account_with_that_email(self, service, users, provider, account, data, faker):
+        """Check that an existing email signs in to that account and nothing is created.
+
+        @param service: service under test.
+        @type service: AuthService
+        @param users: mocked user repository.
+        @type users: MagicMock
+        @param provider: mocked identity provider.
+        @type provider: MagicMock
+        @param account: account read from the token.
+        @type account: ProviderAccount
+        @param data: social login request.
+        @type data: SocialLoginRequest
+        @param faker: Faker instance provided by its pytest plugin.
+        @type faker: Faker
+        """
+        existing = User(id=faker.random_int(min=1), name=faker.name(), email=account.email, created_at=faker.date_time())
+        users.get_by_email.return_value = existing
+
+        session = service.login_with_provider(provider, data)
+
+        users.create.assert_not_called()
+        assert (session.user.id, session.user.name) == (existing.id, existing.name)
+
+    def test_rejected_token_does_not_touch_the_users(self, service, users, provider, data):
+        """Check that a token the provider rejects raises 401 before any query.
+
+        @param service: service under test.
+        @type service: AuthService
+        @param users: mocked user repository.
+        @type users: MagicMock
+        @param provider: mocked identity provider.
+        @type provider: MagicMock
+        @param data: social login request.
+        @type data: SocialLoginRequest
+        """
+        provider.verify.side_effect = UnauthorizedException("No se pudo verificar la cuenta de Google")
+
+        with pytest.raises(UnauthorizedException):
+            service.login_with_provider(provider, data)
+
+        users.get_by_email.assert_not_called()
+
+    def test_name_from_the_request_when_the_token_has_none(self, service, users, provider, account, faker):
+        """Check the Apple case: the name comes in the request, not in the token.
+
+        @param service: service under test.
+        @type service: AuthService
+        @param users: mocked user repository.
+        @type users: MagicMock
+        @param provider: mocked identity provider.
+        @type provider: MagicMock
+        @param account: account read from the token.
+        @type account: ProviderAccount
+        @param faker: Faker instance provided by its pytest plugin.
+        @type faker: Faker
+        """
+        provider.verify.return_value = ProviderAccount(email=account.email, name=None)
+        name = faker.name()
+
+        service.login_with_provider(provider, SocialLoginRequest(id_token=faker.sha256(), name=name))
+
+        assert users.create.call_args.args[0].name == name
+
+    def test_name_from_the_email_when_nobody_sends_it(self, service, users, provider, faker):
+        """Check that without any name the part of the email before the @ is used.
+
+        @param service: service under test.
+        @type service: AuthService
+        @param users: mocked user repository.
+        @type users: MagicMock
+        @param provider: mocked identity provider.
+        @type provider: MagicMock
+        @param faker: Faker instance provided by its pytest plugin.
+        @type faker: Faker
+        """
+        email = faker.email()
+        provider.verify.return_value = ProviderAccount(email=email, name=None)
+
+        service.login_with_provider(provider, SocialLoginRequest(id_token=faker.sha256()))
+
+        assert users.create.call_args.args[0].name == email.split("@")[0]
+
+    def test_long_name_from_the_token_is_cut(self, service, users, provider, account, data, faker):
+        """Check the edge case of a provider name longer than the column.
+
+        @param service: service under test.
+        @type service: AuthService
+        @param users: mocked user repository.
+        @type users: MagicMock
+        @param provider: mocked identity provider.
+        @type provider: MagicMock
+        @param account: account read from the token.
+        @type account: ProviderAccount
+        @param data: social login request.
+        @type data: SocialLoginRequest
+        @param faker: Faker instance provided by its pytest plugin.
+        @type faker: Faker
+        """
+        long_name = faker.pystr(min_chars=MAX_NAME_LENGTH + 1, max_chars=MAX_NAME_LENGTH + 20)
+        provider.verify.return_value = ProviderAccount(email=account.email, name=long_name)
+
+        service.login_with_provider(provider, data)
+
+        assert users.create.call_args.args[0].name == long_name[:MAX_NAME_LENGTH]
+
+    def test_two_first_logins_at_the_same_time_share_the_account(self, service, db, users, provider, account, data, faker):
+        """Check the race case: another request created the account after the first check.
+
+        @param service: service under test.
+        @type service: AuthService
+        @param db: mocked database session.
+        @type db: MagicMock
+        @param users: mocked user repository.
+        @type users: MagicMock
+        @param provider: mocked identity provider.
+        @type provider: MagicMock
+        @param account: account read from the token.
+        @type account: ProviderAccount
+        @param data: social login request.
+        @type data: SocialLoginRequest
+        @param faker: Faker instance provided by its pytest plugin.
+        @type faker: Faker
+        """
+        other = User(id=faker.random_int(min=1), name=account.name, email=account.email, created_at=faker.date_time())
+        users.get_by_email.side_effect = [None, other]
+        users.create.side_effect = IntegrityError("INSERT", {}, Exception("duplicate"))
+
+        session = service.login_with_provider(provider, data)
+
+        db.rollback.assert_called_once()
+        assert users.get_by_email.call_args_list == [call(account.email), call(account.email)]
+        assert session.user.id == other.id
+
+    def test_integrity_error_without_account_is_raised(self, service, db, users, provider, data):
+        """Check that a database error that is not a duplicate email is not hidden.
+
+        @param service: service under test.
+        @type service: AuthService
+        @param db: mocked database session.
+        @type db: MagicMock
+        @param users: mocked user repository.
+        @type users: MagicMock
+        @param provider: mocked identity provider.
+        @type provider: MagicMock
+        @param data: social login request.
+        @type data: SocialLoginRequest
+        """
+        users.create.side_effect = IntegrityError("INSERT", {}, Exception("other"))
+
+        with pytest.raises(IntegrityError):
+            service.login_with_provider(provider, data)
+
+        db.rollback.assert_called_once()

@@ -13,7 +13,7 @@ API REST de **MoviCampus** construida con **Python + FastAPI + MySQL**. Atiende 
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements-dev.txt
-cp .env.example .env          # completar los datos de la base de datos y JWT_SECRET_KEY
+cp .env.example .env          # completar la base de datos, JWT_SECRET_KEY, GOOGLE_CLIENT_ID y APPLE_CLIENT_ID
 alembic upgrade head          # aplicar migraciones
 uvicorn app.main:app --reload # http://localhost:8000/docs
 ```
@@ -75,6 +75,8 @@ Las carpetas sin código tienen un `.gitkeep`. Cada archivo se crea en la subtar
 ```bash
 python -c "import secrets; print(secrets.token_urlsafe(48))"
 ```
+
+`GOOGLE_CLIENT_ID` y `APPLE_CLIENT_ID` son los identificadores de MoviCampus en Google y en Apple (el Services ID). El backend solo acepta los tokens de inicio de sesión emitidos para esos identificadores. Son obligatorios: sin ellos la aplicación no arranca.
 
 ## Dominios
 
