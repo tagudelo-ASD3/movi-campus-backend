@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from app.core.messages import ValidationMessage
 from app.exceptions import UnauthorizedException
 from app.main import create_app
-from app.routers.auth import get_auth_service
+from app.routers.dependencies import get_auth_service
 from app.schemas.auth import LoginResponse
 from app.schemas.user import UserResponse
 from app.services.auth_service import AuthService
@@ -75,7 +75,7 @@ class TestLoginEndpoint:
         assert response.status_code == 200
         assert set(body) == {"access_token", "token_type", "expires_in", "user"}
         assert body["token_type"] == "bearer"
-        assert set(body["user"]) == {"id", "name", "email", "created_at"}
+        assert set(body["user"]) == {"id", "name", "email", "photo_url", "created_at"}
 
     def test_sends_normalized_email_to_the_service(self, api, service, credentials):
         """Check that the email reaches the service in lowercase and without spaces.

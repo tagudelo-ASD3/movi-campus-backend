@@ -1,6 +1,8 @@
 """Security helpers: bcrypt password hashing and JWT access tokens."""
 
 from datetime import datetime, timedelta, timezone
+from typing import Any, Dict
+from uuid import uuid4
 
 import bcrypt
 import jwt
@@ -49,7 +51,13 @@ class PasswordHasher:
 
 
 class TokenManager:
-    """Create signed JWT access tokens for the users that sign in."""
+    """Create and read the signed JWT access tokens of the users that sign in.
+
+    Each token has a unique id in the "jti" claim, so one session can be closed
+    without closing the others.
+    """
+
+    REQUIRED_CLAIMS = ["sub", "jti", "iat", "exp"]
 
     @staticmethod
     def create_access_token(user_id: int) -> str:
@@ -63,7 +71,26 @@ class TokenManager:
         now = datetime.now(timezone.utc)
         payload = {
             "sub": str(user_id),
+            "jti": uuid4().hex,
             "iat": now,
             "exp": now + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES),
         }
         return jwt.encode(payload, settings.JWT_SECRET_KEY, algorithm=settings.JWT_ALGORITHM)
+
+    @staticmethod
+    def decode_access_token(token: str) -> Dict[str, Any]:
+        """Check the signature and the expiration of a token and return its claims.
+
+        @param token: encoded JWT sent by the frontend.
+        @type token: str
+        @return: claims of the token, with sub, jti, iat and exp.
+        @rtype: Dict[str, Any]
+        @raise jwt.PyJWTError: if the token is malformed, has another signature,
+            expired or lacks a required claim.
+        """
+        return jwt.decode(
+            token,
+            settings.JWT_SECRET_KEY,
+            algorithms=[settings.JWT_ALGORITHM],
+            options={"require": TokenManager.REQUIRED_CLAIMS},
+        )

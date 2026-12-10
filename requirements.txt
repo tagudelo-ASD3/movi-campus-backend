@@ -8,3 +8,4 @@ cryptography==44.0.0
 alembic==1.14.0
 bcrypt==4.2.1
 PyJWT==2.10.1
+python-multipart==0.0.20

@@ -1,6 +1,7 @@
-"""User schemas: request body for the registration and public user data."""
+"""User schemas: request bodies for the registration and the profile, and public user data."""
 
 from datetime import datetime
+from typing import Optional
 
 from pydantic import BaseModel, ConfigDict, field_validator
 
@@ -14,17 +15,15 @@ from app.core.messages import ValidationMessage
 from app.core.patterns import EMAIL_PATTERN, WHITESPACE_PATTERN
 
 
-class UserCreate(BaseModel):
-    """Data sent to create an account.
+class UserProfileFields(BaseModel):
+    """Name and email of an account, with the rules shared by the registration and the profile.
 
     @ivar name: full name of the user.
     @ivar email: email of the user; it is stored in lowercase and without spaces.
-    @ivar password: plain password; it is hashed before it is stored.
     """
 
     name: str
     email: str
-    password: str
 
     @field_validator("name")
     @classmethod
@@ -64,6 +63,16 @@ class UserCreate(BaseModel):
             raise ValidationMessage.EMAIL_INVALID.error()
         return email
 
+
+
+class UserCreate(UserProfileFields):
+    """Data sent to create an account.
+
+    @ivar password: plain password; it is hashed before it is stored.
+    """
+
+    password: str
+
     @field_validator("password")
     @classmethod
     def validate_password(cls, value: str) -> str:
@@ -86,12 +95,17 @@ class UserCreate(BaseModel):
         return value
 
 
+class UserUpdate(UserProfileFields):
+    """Data sent to edit the profile; both fields are required and follow the registration rules."""
+
+
 class UserResponse(BaseModel):
     """Public data of a user; it never includes the password.
 
     @ivar id: user identifier.
     @ivar name: full name of the user.
     @ivar email: normalized email of the user.
+    @ivar photo_url: public URL path of the profile photo, or None when there is no photo.
     @ivar created_at: date and time when the account was created.
     """
 
@@ -100,4 +114,5 @@ class UserResponse(BaseModel):
     id: int
     name: str
     email: str
+    photo_url: Optional[str] = None
     created_at: datetime
