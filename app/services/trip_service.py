@@ -41,6 +41,9 @@ class TripService:
         @return: the trip options; empty if no route goes from the origin to the destination.
         @rtype: List[TripOptionResponse]
         """
+        if origin_id == destination_id:
+            return []
+
         routes = self.trips.find_routes_between(origin_id, destination_id)
         options = [self._build_option(route, origin_id, destination_id) for route in routes]
         options.sort(key=lambda option: option.stops_count)
@@ -48,7 +51,7 @@ class TripService:
 
     @staticmethod
     def _build_option(route: Route, origin_id: int, destination_id: int) -> TripOptionResponse:
-        """Cut a route to the part between the origin and the destination.
+        """Cut a route to the shortest part between the origin and the destination.
 
         @param route: route with its ordered stop links and its bus.
         @type route: Route
@@ -60,11 +63,18 @@ class TripService:
         @rtype: TripOptionResponse
         """
         links = route.stop_links
-        start = next(i for i, link in enumerate(links) if link.stop.id == origin_id)
-        end = next(
-            i for i, link in enumerate(links) if i > start and link.stop.id == destination_id
-        )
-        steps = [StopResponse.model_validate(link.stop) for link in links[start : end + 1]]
+        best_slice = []
+        last_origin = None
+
+        for i, link in enumerate(links):
+            if link.stop.id == origin_id:
+                last_origin = i
+            elif link.stop.id == destination_id and last_origin is not None:
+                candidate = links[last_origin : i + 1]
+                if not best_slice or len(candidate) < len(best_slice):
+                    best_slice = candidate
+
+        steps = [StopResponse.model_validate(link.stop) for link in best_slice]
         bus = BusResponse.model_validate(route.bus) if route.bus is not None else None
         return TripOptionResponse(
             route_id=route.id,

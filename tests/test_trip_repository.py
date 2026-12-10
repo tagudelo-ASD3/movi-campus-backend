@@ -6,8 +6,9 @@ from sqlalchemy import event
 from app.models import Stop
 from app.repositories.trip_repository import TripRepository
 from app.seeds.transit import seed_transit
+from app.services.trip_service import TripService
 
-STOPS = ["Parada A", "Parada B", "Parada C", "Parada D", "Parada E"]
+STOPS = ["Parada A", "Parada B", "Parada C", "Parada D", "Parada E", "P1", "P2", "P3", "P4", "P5"]
 
 DATA = {
     "stops": [
@@ -35,6 +36,13 @@ DATA = {
             "schedule": {},
             "stops": ["Parada A", "Parada C"],
             "bus": {"code": "B-3", "status": "En parada", "eta_minutes": 6},
+        },
+        {
+            "name": "Ruta Circular",
+            "color": "#444444",
+            "schedule": {},
+            "stops": ["P1", "P2", "P3", "P4", "P1", "P5"],
+            "bus": {"code": "B-4", "status": "En ruta", "eta_minutes": 5},
         },
     ],
 }
@@ -70,6 +78,19 @@ class TestTripRepository:
         @rtype: TripRepository
         """
         return TripRepository(session)
+
+    @pytest.fixture
+    def service(self, session, stop_ids) -> TripService:
+        """Service over a database that already has the stops and the routes saved.
+
+        @param session: in-memory database session.
+        @type session: Session
+        @param stop_ids: identifier of each stop, by its name.
+        @type stop_ids: dict
+        @return: service under test.
+        @rtype: TripService
+        """
+        return TripService(session)
 
     def find(self, repository, stop_ids, origin, destination) -> list:
         """Names of the routes that go from one stop to another.
@@ -183,3 +204,21 @@ class TestTripRepository:
         assert all(route.stops and route.bus for route in routes)
 
         assert len(statements) == queries_to_load
+
+    def test_circular_route_plans_shortest_segment_and_empty_for_same_stop(
+        self, service, stop_ids
+    ):
+        """Check that a circular route uses the last origin before destination and returns [] when equal.
+
+        @param service: service under test.
+        @type service: TripService
+        @param stop_ids: identifier of each stop, by its name.
+        @type stop_ids: dict
+        """
+        options = service.plan_trip(stop_ids["P1"], stop_ids["P5"])
+
+        assert len(options) == 1
+        assert options[0].route_name == "Ruta Circular"
+        assert options[0].stops_count == 2
+        assert [step.name for step in options[0].steps] == ["P1", "P5"]
+        assert service.plan_trip(stop_ids["P1"], stop_ids["P1"]) == []
