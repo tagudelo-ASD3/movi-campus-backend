@@ -1,6 +1,7 @@
 """Shared pytest fixtures and test environment variables."""
 
 import os
+import tempfile
 
 os.environ.update(
     {
@@ -12,6 +13,7 @@ os.environ.update(
         "JWT_SECRET_KEY": "test-secret-key-only-for-pytest-0123456789",
         "GOOGLE_CLIENT_ID": "test-google-client-id.apps.googleusercontent.com",
         "APPLE_CLIENT_ID": "co.edu.movicampus.test",
+        "UPLOAD_DIR": tempfile.mkdtemp(prefix="movicampus-uploads-"),
     }
 )
 

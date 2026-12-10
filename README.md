@@ -78,6 +78,8 @@ python -c "import secrets; print(secrets.token_urlsafe(48))"
 
 `GOOGLE_CLIENT_ID` y `APPLE_CLIENT_ID` son los identificadores de MoviCampus en Google y en Apple (el Services ID). El backend solo acepta los tokens de inicio de sesión emitidos para esos identificadores. Son obligatorios: sin ellos la aplicación no arranca.
 
+Las fotos de perfil se guardan en la carpeta `UPLOAD_DIR` (`uploads` por defecto, ignorada por git) y se sirven en `/uploads/photos/<archivo>`. Se aceptan JPG, PNG y WEBP de máximo 2 MB.
+
 ## Dominios
 
 Archivos que se irán creando en cada capa según la HU:
