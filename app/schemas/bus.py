@@ -1,4 +1,4 @@
-"""Bus schemas: public data of the bus assigned to a route."""
+"""Bus schemas: public data of a bus, alone or with the route it serves."""
 
 from typing import Optional
 
@@ -20,3 +20,27 @@ class BusResponse(BaseModel):
     code: str
     status: str
     eta_minutes: Optional[int] = None
+
+
+class BusRouteResponse(BaseModel):
+    """Summary of the route a bus serves.
+
+    @ivar id: route identifier.
+    @ivar name: name of the route.
+    @ivar color: color of the route in hexadecimal, for example "#1E4E8C".
+    """
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    color: str
+
+
+class BusStatusResponse(BusResponse):
+    """Status of a bus together with the route it serves.
+
+    @ivar route: route of the bus.
+    """
+
+    route: BusRouteResponse
