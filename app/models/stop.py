@@ -17,7 +17,12 @@ class Stop(Base):
     latitude = Column(Float, nullable=False)
     longitude = Column(Float, nullable=False)
 
-    route_links = relationship("RouteStop", back_populates="stop", passive_deletes=True)
+    route_links = relationship(
+        "RouteStop",
+        back_populates="stop",
+        passive_deletes=True,
+        order_by="RouteStop.route_id",
+    )
 
     @property
     def routes(self):
