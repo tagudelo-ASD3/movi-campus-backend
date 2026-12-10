@@ -59,4 +59,3 @@ def session():
     with Session(engine) as db_session:
         yield db_session
     Base.metadata.drop_all(engine)
-    
