@@ -2,7 +2,7 @@
 
 import math
 
-EARTH_RADIUS_METERS = 6371000
+from app.core.constants import EARTH_RADIUS_METERS
 
 
 def haversine_meters(

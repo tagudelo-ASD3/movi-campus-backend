@@ -6,11 +6,10 @@ from fastapi import APIRouter, Depends, Query
 from fastapi.exceptions import RequestValidationError
 from sqlalchemy.orm import Session
 
+from app.core.constants import MAX_NAME_LENGTH
 from app.core.database import get_db
 from app.schemas.stop import StopSearchResponse
 from app.services.stop_service import StopService
-
-MAX_SEARCH_LENGTH = 120
 
 router = APIRouter(prefix="/stops", tags=["Paradas"])
 
@@ -45,7 +44,7 @@ def require_both_coordinates(latitude: Optional[float], longitude: Optional[floa
 
 @router.get("", response_model=List[StopSearchResponse])
 def search_stops(
-    search: Optional[str] = Query(default=None, max_length=MAX_SEARCH_LENGTH),
+    search: Optional[str] = Query(default=None, max_length=MAX_NAME_LENGTH),
     latitude: Optional[float] = Query(default=None, ge=-90, le=90),
     longitude: Optional[float] = Query(default=None, ge=-180, le=180),
     service: StopService = Depends(get_stop_service),

@@ -5,9 +5,10 @@ from unittest.mock import MagicMock
 import pytest
 from fastapi.testclient import TestClient
 
+from app.core.constants import MAX_NAME_LENGTH
 from app.core.messages import ValidationMessage
 from app.main import create_app
-from app.routers.stops import MAX_SEARCH_LENGTH, get_stop_service
+from app.routers.stops import get_stop_service
 from app.schemas.stop import StopRouteResponse, StopSearchResponse
 
 STOPS_URL = "/api/v1/stops"
@@ -203,7 +204,7 @@ class TestStopsEndpoint:
         @param service: mocked StopService.
         @type service: MagicMock
         """
-        response = api.get(STOPS_URL, params={"search": "a" * (MAX_SEARCH_LENGTH + 1)})
+        response = api.get(STOPS_URL, params={"search": "a" * (MAX_NAME_LENGTH + 1)})
 
         details = response.json()["error"]["details"]
         assert response.status_code == 422
@@ -219,7 +220,7 @@ class TestStopsEndpoint:
         @param service: mocked StopService.
         @type service: MagicMock
         """
-        response = api.get(STOPS_URL, params={"search": "a" * MAX_SEARCH_LENGTH})
+        response = api.get(STOPS_URL, params={"search": "a" * MAX_NAME_LENGTH})
 
         assert response.status_code == 200
-        service.search_stops.assert_called_once()
+        service.search_stops.assert_called_once_with("a" * MAX_NAME_LENGTH, None, None)

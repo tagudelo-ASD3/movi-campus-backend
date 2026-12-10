@@ -200,6 +200,35 @@ class TestStopService:
             (2, "#27ae60"),
         ]
 
+    def test_circular_route_is_listed_only_once(self, service, stops, faker):
+        """Check that a circular route passing twice through a stop is not duplicated.
+
+        @param service: service under test.
+        @type service: StopService
+        @param stops: mocked stop repository.
+        @type stops: MagicMock
+        @param faker: Faker instance provided by its pytest plugin.
+        @type faker: Faker
+        """
+        circular_route = Route(id=1, name=faker.word(), color="#1E4E8C")
+        other_route = Route(id=2, name=faker.word(), color="#27ae60")
+        stop = Stop(
+            id=1,
+            name=faker.street_name(),
+            latitude=ORIGIN[0],
+            longitude=ORIGIN[1],
+            route_links=[
+                RouteStop(position=1, route=circular_route),
+                RouteStop(position=2, route=other_route),
+                RouteStop(position=3, route=circular_route),
+            ],
+        )
+        stops.search_by_name.return_value = [stop]
+
+        found = service.search_stops(None, None, None)
+
+        assert [route.id for route in found[0].routes] == [1, 2]
+
     def test_returns_an_empty_list_when_nothing_matches(self, service, stops):
         """Check that having no stops is not an error.
 

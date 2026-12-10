@@ -26,12 +26,12 @@ class Stop(Base):
 
     @property
     def routes(self):
-        """Routes that pass through this stop.
+        """Routes that pass through this stop, without duplicates.
 
-        @return: routes linked to the stop.
+        @return: unique routes linked to the stop.
         @rtype: list[Route]
         """
-        return [link.route for link in self.route_links]
+        return list(dict.fromkeys(link.route for link in self.route_links))
 
     @validates("name")
     def _sync_normalized_name(self, key, value):
