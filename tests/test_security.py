@@ -1,12 +1,14 @@
 """Unit tests for the password hasher and the JWT token manager."""
 
+from datetime import datetime, timedelta, timezone
+
 import bcrypt
 import jwt
 import pytest
 from pydantic import ValidationError
 
 from app.core.config import Settings, settings
-from app.core.constants import MAX_PASSWORD_BYTES, MIN_JWT_SECRET_LENGTH
+from app.core.constants import MAX_PASSWORD_BYTES, MIN_JWT_SECRET_LENGTH, TOKEN_ID_LENGTH
 from app.core.security import PasswordHasher, TokenManager
 
 
@@ -118,6 +120,59 @@ class TestTokenManager:
 
         with pytest.raises(jwt.ExpiredSignatureError):
             jwt.decode(token, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
+
+    def test_each_token_has_a_different_id(self, faker):
+        """Check that two tokens of the same user have different jti, so one can be closed alone.
+
+        @param faker: Faker instance provided by its pytest plugin.
+        @type faker: Faker
+        """
+        user_id = faker.random_int(min=1, max=99999)
+
+        first, second = (
+            TokenManager.decode_access_token(TokenManager.create_access_token(user_id)) for _ in range(2)
+        )
+
+        assert len(first["jti"]) == TOKEN_ID_LENGTH
+        assert first["jti"] != second["jti"]
+
+    def test_decode_returns_the_claims(self, faker):
+        """Check that decode_access_token reads a token made by create_access_token.
+
+        @param faker: Faker instance provided by its pytest plugin.
+        @type faker: Faker
+        """
+        user_id = faker.random_int(min=1, max=99999)
+
+        claims = TokenManager.decode_access_token(TokenManager.create_access_token(user_id))
+
+        assert claims["sub"] == str(user_id)
+        assert set(TokenManager.REQUIRED_CLAIMS) <= set(claims)
+
+    def test_decode_rejects_a_token_without_id(self, faker):
+        """Check that a token without jti, like the ones made before the logout existed, is rejected.
+
+        @param faker: Faker instance provided by its pytest plugin.
+        @type faker: Faker
+        """
+        now = datetime.now(timezone.utc)
+        claims = {"sub": str(faker.random_int(min=1)), "iat": now, "exp": now + timedelta(minutes=5)}
+        token = jwt.encode(claims, settings.JWT_SECRET_KEY, algorithm=settings.JWT_ALGORITHM)
+
+        with pytest.raises(jwt.MissingRequiredClaimError):
+            TokenManager.decode_access_token(token)
+
+    def test_decode_rejects_an_unsigned_token(self, faker):
+        """Check that a token with the "none" algorithm is rejected.
+
+        @param faker: Faker instance provided by its pytest plugin.
+        @type faker: Faker
+        """
+        now = datetime.now(timezone.utc)
+        claims = {"sub": "1", "jti": faker.uuid4(), "iat": now, "exp": now + timedelta(minutes=5)}
+
+        with pytest.raises(jwt.InvalidAlgorithmError):
+            TokenManager.decode_access_token(jwt.encode(claims, None, algorithm="none"))
 
 
 class TestJwtSettings:

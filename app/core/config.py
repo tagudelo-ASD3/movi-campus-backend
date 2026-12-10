@@ -15,7 +15,8 @@ class Settings(BaseSettings):
     Fields without a default value are required; the application does not
     start if any of them is missing. The application does not start either if
     JWT_SECRET_KEY is shorter than MIN_JWT_SECRET_LENGTH, if JWT_ALGORITHM is
-    not an HMAC algorithm or if ACCESS_TOKEN_EXPIRE_MINUTES is not positive.
+    not an HMAC algorithm, if ACCESS_TOKEN_EXPIRE_MINUTES is not positive or if
+GOOGLE_CLIENT_ID or APPLE_CLIENT_ID is empty.
     """
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
@@ -36,6 +37,11 @@ class Settings(BaseSettings):
     JWT_SECRET_KEY: str = Field(min_length=MIN_JWT_SECRET_LENGTH)
     JWT_ALGORITHM: Literal["HS256", "HS384", "HS512"] = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(default=60, gt=0)
+
+    UPLOAD_DIR: str = "uploads"
+
+    GOOGLE_CLIENT_ID: str = Field(min_length=1)
+    APPLE_CLIENT_ID: str = Field(min_length=1)
 
     @property
     def database_url(self) -> str:

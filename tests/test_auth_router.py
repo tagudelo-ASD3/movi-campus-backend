@@ -16,7 +16,7 @@ from app.core.messages import ValidationMessage
 from app.exceptions import ConflictException
 from app.main import create_app
 from app.models.user import User
-from app.routers.auth import get_auth_service
+from app.routers.dependencies import get_auth_service
 
 REGISTER_URL = "/api/v1/auth/register"
 
@@ -72,7 +72,7 @@ class TestRegisterEndpoint:
         response = api.post(REGISTER_URL, json=payload)
 
         assert response.status_code == 201
-        assert set(response.json()) == {"id", "name", "email", "created_at"}
+        assert set(response.json()) == {"id", "name", "email", "photo_url", "created_at"}
         assert response.json()["email"] == payload["email"]
 
     def test_sends_normalized_email_to_the_service(self, api, service, payload):

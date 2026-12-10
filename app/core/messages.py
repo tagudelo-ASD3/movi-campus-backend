@@ -70,6 +70,7 @@ class ValidationMessage(Enum):
     PASSWORD_HAS_SPACES = (2007, "password_has_spaces", "La contraseña no puede tener espacios")
     EMAIL_REQUIRED = (2008, "email_required", "El correo es obligatorio")
     PASSWORD_REQUIRED = (2009, "password_required", "La contraseña es obligatoria")
+    ID_TOKEN_REQUIRED = (2010, "id_token_required", "El token del proveedor es obligatorio")
 
     def __init__(self, code: int, error_type: str, text: str) -> None:
         """Store the parts of the member value.
