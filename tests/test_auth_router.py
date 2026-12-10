@@ -16,7 +16,7 @@ from app.core.messages import ValidationMessage
 from app.exceptions import ConflictException
 from app.main import create_app
 from app.models.user import User
-from app.routers.auth import get_auth_service
+from app.routers.dependencies import get_auth_service
 
 REGISTER_URL = "/api/v1/auth/register"
 

@@ -21,6 +21,16 @@ class UserRepository:
         """
         self.db = db
 
+    def get_by_id(self, user_id: int) -> Optional[User]:
+        """Find a user by id.
+
+        @param user_id: identifier of the user.
+        @type user_id: int
+        @return: the user found, or None if there is no user with that id.
+        @rtype: Optional[User]
+        """
+        return self.db.get(User, user_id)
+
     def get_by_email(self, email: str) -> Optional[User]:
         """Find a user by email.
 
