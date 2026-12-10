@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter
 
-from app.routers import auth, health, notifications, routes, stops, users
+from app.routers import auth, health, notifications, routes, stops, trips, users
 
 api_router = APIRouter()
 api_router.include_router(health.router)
@@ -11,3 +11,4 @@ api_router.include_router(users.router)
 api_router.include_router(notifications.router)
 api_router.include_router(routes.router)
 api_router.include_router(stops.router)
+api_router.include_router(trips.router)

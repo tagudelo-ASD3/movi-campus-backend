@@ -1,0 +1,76 @@
+"""Trip service: business rules to plan a trip from an origin to a destination."""
+
+from typing import List
+
+from sqlalchemy.orm import Session
+
+from app.models import Route
+from app.repositories.trip_repository import TripRepository
+from app.schemas.bus import BusResponse
+from app.schemas.stop import StopResponse
+from app.schemas.trip import TripOptionResponse
+
+
+class TripService:
+    """Business rules to plan a trip.
+
+    @ivar db: database session of the request.
+    @ivar trips: repository used to find the routes between two stops.
+    """
+
+    def __init__(self, db: Session) -> None:
+        """Create the service over a database session.
+
+        @param db: open database session.
+        @type db: Session
+        """
+        self.db = db
+        self.trips = TripRepository(db)
+
+    def plan_trip(self, origin_id: int, destination_id: int) -> List[TripOptionResponse]:
+        """Plan the ways to go from the origin stop to the destination stop.
+
+        Each route keeps only the stops from the origin to the destination, both included.
+        The options come with the fewest stops first; routes with the same number of stops
+        keep the order of their id.
+
+        @param origin_id: identifier of the origin stop.
+        @type origin_id: int
+        @param destination_id: identifier of the destination stop.
+        @type destination_id: int
+        @return: the trip options; empty if no route goes from the origin to the destination.
+        @rtype: List[TripOptionResponse]
+        """
+        routes = self.trips.find_routes_between(origin_id, destination_id)
+        options = [self._build_option(route, origin_id, destination_id) for route in routes]
+        options.sort(key=lambda option: option.stops_count)
+        return options
+
+    @staticmethod
+    def _build_option(route: Route, origin_id: int, destination_id: int) -> TripOptionResponse:
+        """Cut a route to the part between the origin and the destination.
+
+        @param route: route with its ordered stop links and its bus.
+        @type route: Route
+        @param origin_id: identifier of the origin stop.
+        @type origin_id: int
+        @param destination_id: identifier of the destination stop.
+        @type destination_id: int
+        @return: the trip option for that route.
+        @rtype: TripOptionResponse
+        """
+        links = route.stop_links
+        start = next(i for i, link in enumerate(links) if link.stop.id == origin_id)
+        end = next(
+            i for i, link in enumerate(links) if i > start and link.stop.id == destination_id
+        )
+        steps = [StopResponse.model_validate(link.stop) for link in links[start : end + 1]]
+        bus = BusResponse.model_validate(route.bus) if route.bus is not None else None
+        return TripOptionResponse(
+            route_id=route.id,
+            route_name=route.name,
+            route_color=route.color,
+            stops_count=len(steps),
+            steps=steps,
+            bus=bus,
+        )
