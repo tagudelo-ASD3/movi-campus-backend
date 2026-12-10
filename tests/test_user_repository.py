@@ -107,3 +107,20 @@ class TestUserRepository:
         db.get.return_value = None
 
         assert repository.get_by_id(faker.random_int(min=1)) is None
+
+    def test_update_commits_and_refreshes(self, repository, db, faker):
+        """Check that update confirms the changes and reloads the user.
+
+        @param repository: repository under test.
+        @type repository: UserRepository
+        @param db: mocked database session.
+        @type db: MagicMock
+        @param faker: Faker instance provided by its pytest plugin.
+        @type faker: Faker
+        """
+        user = User(id=faker.random_int(min=1), name=faker.name(), email=faker.email())
+
+        assert repository.update(user) is user
+        db.commit.assert_called_once()
+        db.refresh.assert_called_once_with(user)
+        db.add.assert_not_called()
