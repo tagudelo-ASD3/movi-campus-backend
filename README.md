@@ -25,6 +25,7 @@ pytest                 # pruebas
 ruff check app tests   # lint
 alembic revision --autogenerate -m "mensaje"   # nueva migración
 python -m app.seeds.transit   # cargar rutas, paradas y buses iniciales
+python -m app.seeds.notifications correo@ejemplo.com   # enviar las notificaciones de ejemplo a un usuario
 ```
 
 ## Arquitectura
