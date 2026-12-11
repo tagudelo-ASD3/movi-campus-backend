@@ -13,7 +13,7 @@ API REST de **MoviCampus** construida con **Python + FastAPI + MySQL**. Atiende 
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements-dev.txt
-cp .env.example .env          # completar la base de datos, JWT_SECRET_KEY, GOOGLE_CLIENT_ID y APPLE_CLIENT_ID
+cp .env.example .env          # completar la base de datos, JWT_SECRET_KEY, GOOGLE_CLIENT_ID y APPLE_CLIENT_ID (DB_SSL_CA solo si la base exige TLS)
 alembic upgrade head          # aplicar migraciones
 uvicorn app.main:app --reload # http://localhost:8000/docs
 ```
@@ -27,6 +27,16 @@ alembic revision --autogenerate -m "mensaje"   # nueva migración
 python -m app.seeds.transit   # cargar rutas, paradas y buses iniciales
 python -m app.seeds.notifications correo@ejemplo.com   # enviar las notificaciones de ejemplo a un usuario
 ```
+
+## Despliegue de prueba
+
+El archivo `render.yaml` publica la API en Render (plan gratuito) contra una base MySQL 8 en la nube, por ejemplo Aiven.
+
+1. En Render: New > Blueprint, elegir este repositorio y completar `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `GOOGLE_CLIENT_ID` y `APPLE_CLIENT_ID`.
+2. Subir el certificado CA de la base como Secret File con el nombre `ca.pem` (queda en `/etc/secrets/ca.pem`, que es el valor de `DB_SSL_CA`).
+3. Cada arranque aplica las migraciones y carga las rutas, paradas y buses con `python -m app.seeds.transit`.
+
+En el plan gratuito el servicio se duerme tras 15 minutos sin uso (la primera petición tarda cerca de un minuto) y las fotos de perfil subidas se borran en cada despliegue.
 
 ## Arquitectura
 

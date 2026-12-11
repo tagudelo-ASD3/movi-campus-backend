@@ -1,7 +1,8 @@
 """Application settings loaded from the .env file or environment variables."""
 
 from functools import lru_cache
-from typing import List, Literal
+from typing import List, Literal, Optional
+from urllib.parse import quote
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -31,6 +32,7 @@ GOOGLE_CLIENT_ID or APPLE_CLIENT_ID is empty.
     DB_USER: str
     DB_PASSWORD: str
     DB_NAME: str
+    DB_SSL_CA: Optional[str] = None
 
     CORS_ORIGINS: List[str]
 
@@ -47,13 +49,19 @@ GOOGLE_CLIENT_ID or APPLE_CLIENT_ID is empty.
     def database_url(self) -> str:
         """Build the MySQL connection URL from the DB_* variables.
 
+        When DB_SSL_CA is set, the connection uses TLS and checks the server
+        certificate against that CA file, as cloud MySQL services require.
+
         @return: SQLAlchemy URL using the PyMySQL driver and utf8mb4 charset.
         @rtype: str
         """
-        return (
+        url = (
             f"mysql+pymysql://{self.DB_USER}:{self.DB_PASSWORD}"
             f"@{self.DB_HOST}:{self.DB_PORT}/{self.DB_NAME}?charset=utf8mb4"
         )
+        if self.DB_SSL_CA:
+            url += f"&ssl_ca={quote(self.DB_SSL_CA, safe='/')}"
+        return url
 
 
 @lru_cache

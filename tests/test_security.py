@@ -231,3 +231,49 @@ class TestJwtSettings:
         """
         with pytest.raises(ValidationError):
             Settings(**{**env, field: value})
+
+class TestDatabaseUrl:
+    """Tests for Settings.database_url."""
+
+    @pytest.fixture
+    def env(self, faker) -> dict:
+        """Valid settings values generated with Faker.
+
+        @param faker: Faker instance provided by its pytest plugin.
+        @type faker: Faker
+        @return: keyword arguments accepted by Settings.
+        @rtype: dict
+        """
+        return {
+            "DB_HOST": faker.hostname(),
+            "DB_USER": faker.user_name(),
+            "DB_PASSWORD": faker.pystr(),
+            "DB_NAME": faker.word(),
+            "CORS_ORIGINS": [faker.url()],
+            "JWT_SECRET_KEY": faker.pystr(min_chars=MIN_JWT_SECRET_LENGTH, max_chars=64),
+        }
+
+    def test_url_without_ssl_ca(self, env):
+        """Check that the URL has no TLS option when DB_SSL_CA is not set.
+
+        @param env: valid settings values.
+        @type env: dict
+        """
+        url = Settings(**env).database_url
+
+        assert url.endswith(f"@{env['DB_HOST']}:3306/{env['DB_NAME']}?charset=utf8mb4")
+        assert "ssl_ca" not in url
+
+    def test_url_with_ssl_ca(self, env, faker):
+        """Check that DB_SSL_CA adds the CA file path to the URL.
+
+        @param env: valid settings values.
+        @type env: dict
+        @param faker: Faker instance provided by its pytest plugin.
+        @type faker: Faker
+        """
+        ca_path = faker.file_path(extension="pem")
+
+        url = Settings(**{**env, "DB_SSL_CA": ca_path}).database_url
+
+        assert url.endswith(f"?charset=utf8mb4&ssl_ca={ca_path}")
