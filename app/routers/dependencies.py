@@ -10,6 +10,8 @@ from app.core.database import get_db
 from app.exceptions import UnauthorizedException
 from app.services.auth_service import AuthenticatedSession, AuthService
 from app.services.notification_service import NotificationService
+from app.services.favorite_service import FavoriteService
+from app.services.recent_service import RecentService
 from app.services.user_service import UserService
 
 bearer_scheme = HTTPBearer(auto_error=False, description="Token de acceso que devuelve el login")
@@ -46,6 +48,28 @@ def get_notification_service(db: Session = Depends(get_db)) -> NotificationServi
     @rtype: NotificationService
     """
     return NotificationService(db)
+
+
+def get_favorite_service(db: Session = Depends(get_db)) -> FavoriteService:
+    """Build the favorite service for the current request.
+
+    @param db: database session of the request.
+    @type db: Session
+    @return: service bound to the request session.
+    @rtype: FavoriteService
+    """
+    return FavoriteService(db)
+
+
+def get_recent_service(db: Session = Depends(get_db)) -> RecentService:
+    """Build the recent trip service for the current request.
+
+    @param db: database session of the request.
+    @type db: Session
+    @return: service bound to the request session.
+    @rtype: RecentService
+    """
+    return RecentService(db)
 
 
 def get_current_session(

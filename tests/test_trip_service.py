@@ -8,7 +8,7 @@ from app.models import Bus, Route, RouteStop, Stop
 from app.services.trip_service import TripService
 
 
-def build_route(route_id: int, stop_ids, bus=None) -> Route:
+def build_route(route_id: int, stop_ids, bus=None, coordinates=None) -> Route:
     """Build a route in memory that visits the given stops in order.
 
     @param route_id: identifier of the route.
@@ -17,15 +17,19 @@ def build_route(route_id: int, stop_ids, bus=None) -> Route:
     @type stop_ids: Iterable[int]
     @param bus: bus assigned to the route, or None.
     @type bus: Optional[Bus]
+    @param coordinates: (latitude, longitude) of each stop; all at the same point when None.
+    @type coordinates: Optional[list[tuple[float, float]]]
     @return: route with its stop links.
     @rtype: Route
     """
+    stop_ids = list(stop_ids)
+    points = coordinates or [(4.6, -74.0)] * len(stop_ids)
     links = [
         RouteStop(
             position=position,
-            stop=Stop(id=stop_id, name=f"Parada {stop_id}", latitude=4.6, longitude=-74.0),
+            stop=Stop(id=stop_id, name=f"Parada {stop_id}", latitude=latitude, longitude=longitude),
         )
-        for position, stop_id in enumerate(stop_ids, start=1)
+        for position, (stop_id, (latitude, longitude)) in enumerate(zip(stop_ids, points), start=1)
     ]
     return Route(id=route_id, name=f"Ruta {route_id}", color="#1E4E8C", stop_links=links, bus=bus)
 
@@ -172,3 +176,50 @@ class TestTripService:
         options = service.plan_trip(1, 3)
 
         assert [option.route_id for option in options] == [3, 1, 2]
+
+    def test_distance_adds_the_legs_between_the_trip_stops(self, service, trips):
+        """Check that the distance only counts the stops from the origin to the destination.
+
+        Each leg is 0.01 degrees of latitude, about 1.11 km.
+
+        @param service: service under test.
+        @type service: TripService
+        @param trips: mocked trip repository.
+        @type trips: MagicMock
+        """
+        points = [(4.60, -74.0), (4.61, -74.0), (4.62, -74.0), (4.63, -74.0)]
+        trips.find_routes_between.return_value = [build_route(1, [1, 2, 3, 4], coordinates=points)]
+
+        option = service.plan_trip(2, 4)[0]
+
+        assert option.distance_km == 2.2
+
+    def test_duration_is_the_ride_at_average_speed_plus_the_stops_in_between(self, service, trips):
+        """Check the estimate: 2.22 km at 20 km/h is 6.7 min, plus 1 min for the stop in between.
+
+        @param service: service under test.
+        @type service: TripService
+        @param trips: mocked trip repository.
+        @type trips: MagicMock
+        """
+        points = [(4.60, -74.0), (4.61, -74.0), (4.62, -74.0)]
+        trips.find_routes_between.return_value = [build_route(1, [1, 2, 3], coordinates=points)]
+
+        option = service.plan_trip(1, 3)[0]
+
+        assert option.duration_minutes == 8
+
+    def test_a_trip_between_stops_at_the_same_point_takes_at_least_one_minute(self, service, trips):
+        """Check the lower limit of the estimate.
+
+        @param service: service under test.
+        @type service: TripService
+        @param trips: mocked trip repository.
+        @type trips: MagicMock
+        """
+        trips.find_routes_between.return_value = [build_route(1, [1, 2])]
+
+        option = service.plan_trip(1, 2)[0]
+
+        assert option.distance_km == 0
+        assert option.duration_minutes == 1

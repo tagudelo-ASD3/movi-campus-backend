@@ -34,7 +34,7 @@ DATA = {
 
 
 class TestStopRepository:
-    """Tests for StopRepository.search_by_name."""
+    """Tests for StopRepository.search_by_name and get."""
 
     @pytest.fixture
     def repository(self, session) -> StopRepository:
@@ -154,3 +154,21 @@ class TestStopRepository:
         assert all(stop.routes for stop in stops)
 
         assert len(statements) == queries_to_load
+
+    def test_get_finds_a_stop_by_id(self, repository):
+        """Check that get returns the stop with that id.
+
+        @param repository: repository under test.
+        @type repository: StopRepository
+        """
+        stop = repository.search_by_name("biblioteca")[0]
+
+        assert repository.get(stop.id).name == "Parada Biblioteca"
+
+    def test_get_returns_none_when_the_stop_does_not_exist(self, repository):
+        """Check that a missing id is not an error in the repository.
+
+        @param repository: repository under test.
+        @type repository: StopRepository
+        """
+        assert repository.get(9999) is None

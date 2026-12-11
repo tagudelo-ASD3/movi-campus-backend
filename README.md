@@ -143,6 +143,7 @@ En los errores de validación (422), `details` lista cada campo inválido con un
 | 1300 a 1399 | Largo y límites numéricos |
 | 1400 a 1499 | Valores permitidos |
 | 2000 a 2099 | Reglas de la cuenta de usuario |
+| 3000 a 3099 | Reglas de los viajes (origen y destino iguales) |
 
 ## Convenciones
 

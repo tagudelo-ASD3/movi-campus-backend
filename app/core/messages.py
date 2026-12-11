@@ -19,6 +19,7 @@ class ValidationMessage(Enum):
     - 1300 to 1399: length and numeric limits.
     - 1400 to 1499: allowed values.
     - 2000 to 2099: rules of the user account.
+    - 3000 to 3099: rules of the trips.
 
     @ivar code: numeric code sent to the frontend.
     @ivar error_type: Pydantic error type that the message translates.
@@ -71,6 +72,8 @@ class ValidationMessage(Enum):
     EMAIL_REQUIRED = (2008, "email_required", "El correo es obligatorio")
     PASSWORD_REQUIRED = (2009, "password_required", "La contraseña es obligatoria")
     ID_TOKEN_REQUIRED = (2010, "id_token_required", "El token del proveedor es obligatorio")
+
+    SAME_STOP = (3001, "same_stop", "El origen y el destino deben ser paradas distintas")
 
     def __init__(self, code: int, error_type: str, text: str) -> None:
         """Store the parts of the member value.

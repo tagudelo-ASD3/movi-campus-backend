@@ -4,6 +4,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from app.exceptions import NotFoundException
 from app.models import Route, RouteStop, Stop
 from app.services.stop_service import StopService
 
@@ -36,7 +37,7 @@ def build_stop(stop_id: int, name: str, latitude: float, longitude: float, route
 
 
 class TestStopService:
-    """Tests for StopService.search_stops."""
+    """Tests for StopService.search_stops and get_stop."""
 
     @pytest.fixture
     def stops(self) -> MagicMock:
@@ -240,3 +241,34 @@ class TestStopService:
         stops.search_by_name.return_value = []
 
         assert service.search_stops("nada", *ORIGIN) == []
+
+    def test_get_stop_returns_the_stop(self, service, stops, faker):
+        """Check that get_stop returns what the repository finds.
+
+        @param service: service under test.
+        @type service: StopService
+        @param stops: mocked stop repository.
+        @type stops: MagicMock
+        @param faker: Faker instance provided by its pytest plugin.
+        @type faker: Faker
+        """
+        stop_id = faker.random_int(min=1)
+
+        assert service.get_stop(stop_id) == stops.get.return_value
+        stops.get.assert_called_once_with(stop_id)
+
+    def test_get_stop_that_does_not_exist_is_not_found(self, service, stops):
+        """Check the 404 when the repository finds no stop.
+
+        @param service: service under test.
+        @type service: StopService
+        @param stops: mocked stop repository.
+        @type stops: MagicMock
+        """
+        stops.get.return_value = None
+
+        with pytest.raises(NotFoundException) as error:
+            service.get_stop(9999)
+
+        assert error.value.message == StopService.STOP_NOT_FOUND_MESSAGE
+

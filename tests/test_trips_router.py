@@ -13,7 +13,16 @@ from app.schemas.stop import StopResponse
 from app.schemas.trip import TripOptionResponse
 
 PLAN_URL = "/api/v1/trips/plan"
-OPTION_KEYS = {"route_id", "route_name", "route_color", "stops_count", "steps", "bus"}
+OPTION_KEYS = {
+    "route_id",
+    "route_name",
+    "route_color",
+    "stops_count",
+    "distance_km",
+    "duration_minutes",
+    "steps",
+    "bus",
+}
 STEP_KEYS = {"id", "name", "latitude", "longitude"}
 BUS_KEYS = {"id", "code", "status", "eta_minutes"}
 
@@ -41,6 +50,8 @@ def build_option(faker) -> TripOptionResponse:
         route_name=faker.word(),
         route_color=faker.hex_color(),
         stops_count=len(steps),
+        distance_km=round(faker.pyfloat(min_value=0, max_value=40), 1),
+        duration_minutes=faker.random_int(min=1, max=90),
         steps=steps,
         bus=bus,
     )

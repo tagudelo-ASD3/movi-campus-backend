@@ -1,6 +1,6 @@
 """Stop repository: database access for stops with the routes that pass through them."""
 
-from typing import List
+from typing import List, Optional
 
 from sqlalchemy.orm import Query, Session, selectinload
 
@@ -23,6 +23,16 @@ class StopRepository:
         @type db: Session
         """
         self.db = db
+
+    def get(self, stop_id: int) -> Optional[Stop]:
+        """Find a stop by id.
+
+        @param stop_id: identifier of the stop.
+        @type stop_id: int
+        @return: the stop, or None if it does not exist.
+        @rtype: Optional[Stop]
+        """
+        return self.db.get(Stop, stop_id)
 
     def search_by_name(self, normalized_name: str) -> List[Stop]:
         """Find the stops whose name contains a text, ordered by name.
