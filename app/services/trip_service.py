@@ -1,14 +1,17 @@
 """Trip service: business rules to plan a trip from an origin to a destination."""
 
+import math
 from typing import List
 
 from sqlalchemy.orm import Session
 
-from app.models import Route
+from app.core.constants import AVERAGE_BUS_SPEED_KMH, STOP_DWELL_MINUTES
+from app.models import Route, Stop
 from app.repositories.trip_repository import TripRepository
 from app.schemas.bus import BusResponse
 from app.schemas.stop import StopResponse
 from app.schemas.trip import TripOptionResponse
+from app.utils.geo import haversine_meters
 
 
 class TripService:
@@ -74,13 +77,47 @@ class TripService:
                 if not best_slice or len(candidate) < len(best_slice):
                     best_slice = candidate
 
-        steps = [StopResponse.model_validate(link.stop) for link in best_slice]
+        stops = [link.stop for link in best_slice]
+        steps = [StopResponse.model_validate(stop) for stop in stops]
         bus = BusResponse.model_validate(route.bus) if route.bus is not None else None
+        distance_km = TripService._distance_km(stops)
         return TripOptionResponse(
             route_id=route.id,
             route_name=route.name,
             route_color=route.color,
             stops_count=len(steps),
+            distance_km=round(distance_km, 1),
+            duration_minutes=TripService._duration_minutes(distance_km, len(steps)),
             steps=steps,
             bus=bus,
         )
+
+    @staticmethod
+    def _distance_km(stops: List[Stop]) -> float:
+        """Add up the distance between each stop of the trip and the next one.
+
+        @param stops: stops of the trip in the order the bus visits them.
+        @type stops: List[Stop]
+        @return: distance of the trip, in kilometers.
+        @rtype: float
+        """
+        meters = sum(
+            haversine_meters(a.latitude, a.longitude, b.latitude, b.longitude)
+            for a, b in zip(stops, stops[1:])
+        )
+        return meters / 1000
+
+    @staticmethod
+    def _duration_minutes(distance_km: float, stops_count: int) -> int:
+        """Estimate the minutes on the bus: the ride at the average speed plus the stops in between.
+
+        @param distance_km: distance of the trip, in kilometers.
+        @type distance_km: float
+        @param stops_count: number of stops of the trip, counting the origin and the destination.
+        @type stops_count: int
+        @return: whole minutes, rounded up; at least one for any trip.
+        @rtype: int
+        """
+        ride = distance_km / AVERAGE_BUS_SPEED_KMH * 60
+        stops_between = max(stops_count - 2, 0)
+        return max(1, math.ceil(ride + stops_between * STOP_DWELL_MINUTES))

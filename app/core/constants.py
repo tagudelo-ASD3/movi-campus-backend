@@ -11,6 +11,11 @@ MAX_NOTIFICATIONS_LISTED is how many notifications the inbox returns, and the
 NOTIFICATION_* lengths match the notifications table columns.
 EARTH_RADIUS_METERS is the mean radius of the Earth in meters, used by the
 haversine formula to compute distances between coordinates.
+AVERAGE_BUS_SPEED_KMH and STOP_DWELL_MINUTES estimate how long a trip takes:
+the distance between the stops at the average speed of the bus, plus the time
+the bus waits at each stop in between.
+MAX_RECENTS is how many recent trips each user keeps, and MAX_FAVORITES
+the most favorite trips one user may save.
 The GOOGLE_* and APPLE_* values are where each provider publishes the public
 keys of its ID tokens and the issuers that those tokens may have.
 """
@@ -29,6 +34,10 @@ NOTIFICATION_TYPE_LENGTH = 20
 NOTIFICATION_TITLE_LENGTH = 120
 NOTIFICATION_MESSAGE_LENGTH = 500
 EARTH_RADIUS_METERS = 6_371_000
+AVERAGE_BUS_SPEED_KMH = 20
+STOP_DWELL_MINUTES = 1
+MAX_RECENTS = 10
+MAX_FAVORITES = 50
 
 GOOGLE_JWKS_URL = "https://www.googleapis.com/oauth2/v3/certs"
 GOOGLE_ISSUERS = ("accounts.google.com", "https://accounts.google.com")
